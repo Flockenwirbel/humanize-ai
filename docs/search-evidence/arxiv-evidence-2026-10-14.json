@@ -1,0 +1,106 @@
+{
+  "date": "2026-10-14",
+  "status": "search-incomplete",
+  "scope": "用户要求arXiv定向核查；已有发现是否应用、能否改善真人体验、是否支持AI味加重",
+  "access": "限定arxiv.org检索并直接读取abs/html/pdf；未完整分页。独立审查者直接search与exportAPI尝试返回InternalError，但论文全文可访问。",
+  "posttraining": {
+    "date": "2026-10-14",
+    "status": "search-incomplete; bounded read-only review",
+    "papers": [
+      {
+        "title": "Where does output diversity collapse in post-training?",
+        "id": "arXiv2604.16027",
+        "latest_verified": "v1 17 April 2026; abs page lists no later version",
+        "url": "https://arxiv.org/html/2604.16027v1",
+        "scope": "13 Olmo3 7B checkpoints in Think, Instruct and RL-Zero lineages; 15 tasks, four automatic diversity metrics",
+        "read": "Main methods/results/discussion/conclusion plus Appendices A/B/D/E/F/H/I/J",
+        "anchors": [
+          "§3.1 PDF p.3 training lineages",
+          "§3.3 PDF p.4 metrics",
+          "§4.1 pp.4-5 stage differences, Table1",
+          "§4.2 pp.5-6 CoT suppression",
+          "§4.3 pp.6-7 quality-filtered diversity",
+          "§4.4 p.8 quality cost",
+          "§5 pp.8-9 distributional versus representational diversity",
+          "§6 p.9 future direct data-composition interventions",
+          "Appendix H/Table17 p.32 sampling sensitivity",
+          "Appendix I/Table18 p.32 stage attribution"
+        ],
+        "stage_table": "Average SBERT change as percentage of Base: Think SFT -62, DPO -4, RL +4; retains38%. Instruct SFT -38,DPO -23,RL -5; retains34%. RL-Zero retains93%.",
+        "training": "Think SFT uses two synthetic reasoning teachers, DPO DeltaLearning, RLVR variation of GRPO without KL. Instruct-SFT starts from Think-SFT then uses broad multisource direct-answer data, DPO includes GPT-judged/multiturn pairs, same RL stage. RL-Zero bypasses SFT/DPO.",
+        "counterexamples": [
+          "RL restores some semantic diversity for Think",
+          "DPO increases diversity on some math/code tasks",
+          "RL-Zero retains much diversity but loses substantial quality",
+          "Retraining Instruct-SFT can partly restore diversity",
+          "Lexical variety can increase while semantic variety falls",
+          "Some loss reflects removal of incorrect outputs"
+        ],
+        "limits": "One 7B family; existing checkpoints, data composition covaries with lineage, no directly randomized data-source intervention. Final-answer diversity only; LLM quality judges; no human AI-origin/discomfort measure. No historical increasing-AI-flavor panel or manufacturer-adoption evidence. Some benchmark overlap, 7-30%, flagged.",
+        "allowed": "Post-training effects depend on stage, data and task; diversity-quality tradeoffs observed. Not all collapse is RL, and direct bridge to human AI-flavor remains absent."
+      },
+      {
+        "title": "From Lists to Emojis: How Format Bias Affects Model Alignment",
+        "id": "arXiv2409.11704v2",
+        "version": "23 May2025",
+        "url": "https://arxiv.org/html/2409.11704v2",
+        "read": "Methods, experimental results, mitigation, limitations and relevant C/D/E appendices",
+        "anchors": [
+          "§2.1/Table1 observational human/GPT preference datasets",
+          "§2.2/Table2 identical-content pattern-removed pairs; model judges",
+          "§3.1/Table3 biased-data injection into RM",
+          "§3.2/Fig1-2 offline and iterative DPO/PPO training",
+          "§4/Table5 debiasing and capacity tradeoff",
+          "§6 limitations",
+          "AppendixE.1 BoN",
+          "AppendixE.2/Table9 training checks"
+        ],
+        "scope": "Mostly Llama3-8B reward and policy experiments; format patterns include bold/list/emoji/link/affirmation",
+        "mechanism": "Controlled crafted preference data injected into RM then used for downstream DPO/PPO; list preference rises from51% to77.5% after0.7% injected data; online algorithms amplify format frequencies.",
+        "mitigation": "Two-head RM with correlation penalty and batching reordering; naive removal deletes57% of pairs and reduces RewardBench capacity; sparsity creates loss instability. Reordering helps. Thus there is an attempted intervention, not just a diagnosis.",
+        "limits": "Human evidence from existing preference datasets is observational; isolated pattern manipulation evaluated by model judges. No new controlled human AI-flavor experiment. Limited larger-model resources. Format can be useful/readable as well as bias. Cannot infer particular companies adopted or ignored findings.",
+        "allowed": "Format preference can propagate and amplify through specific alignment training; mitigation can involve quality/data tradeoffs. It does not establish growing human discomfort or manufacturer inaction."
+      }
+    ]
+  },
+  "style": "# Recent style direct arXiv evidence, 2026-10-14\n\nStatus search-incomplete, read-only, no experiments. Search queries: site:arxiv.org \"Interpretable Stylistic Variation\"; site:arxiv.org \"Beyond AI Language\". Direct arxiv/search pages for both title strings and export.arxiv.org/api/query ti:Interpretable AND ti:Stylistic, ti:Beyond AND ti:Language attempted: all returned Internal Error. Direct arXiv abs/PDF and first paper HTML successful. Two named candidates, two main papers read; first appendix text/captions read but rendered graphical detail not fully available through screenshot tool.\n\n## 2604.14111v1, Apr15 2026\nURL https://arxiv.org/abs/2604.14111v1 ; full https://arxiv.org/pdf/2604.14111 ; HTML https://arxiv.org/html/2604.14111v1\nAuthors Rallapalli etal, CMU. Methods §3 pp2-4: RAID2024 reanalysis,467985texts excluding adversarialattacks;11modelsGPT2XL/GPT3/GPT4/ChatGPT/Mistral7B(chat)/MPT30B(chat)/Llama2Chat70B/Cohere(chat).8genres4decodings greedy/sample x repetitionpenalty.67Biberfeatures per1000words. Prompted bytitle (chat instructions vsbaseprefix) not humancontinuation. RandomForest200trees bothimbalancedanddownsampled;permutationimportance/SHAP.\nResults §4.1pp4-6 overuseincludingnominalization and pastparticiple clauses;§4.2pp5-6 PCA96genre/sourcevectors67features visual genreclustering stronger;§4.3pp6-7 Wardclustering95%PCAvariance relaxedconsensus0.4,humanoftenwithbase withfamilyexceptions;§4.4p7 Figures8/15 modelidentitytypicallystrongerthan4decodings withGPT2/MPT/Mistralexceptions. AppendixA p10explainsFigures9-15 pp10-16;extraallfeaturegraphs/allgenreclustering/allgenredecoding.\nCritical protocol boundary: robust topromptsettings inferred via comparisonwithPNASdifferentcorpus+differentmodels+promptsetup, not heldfixed randomized promptintervention. Actual paper uses 2024RAID oldmodels, publication2026doesNOTmake2026latestmodeltest. No longitudinal AIflavorrating, nohumanidentification/discomfortstudy, noindustrialdeploymentaudit. No standalone Limitations. Ownbounds: aggregate67featurePCA/visualclustering,Englishgenres/modelset,genre/sourceaverages,notcausal RLHFintervention. §5p8 calls furthertrackingneeded.\n\n## 2608.06589v1, Aug6 2026\nURL https://arxiv.org/abs/2608.06589v1 ; full https://arxiv.org/pdf/2608.06589\nPreprintsubmittedbookchapter,33pages,noappendix. Methods §3.1pp8-9 (PDFindex7-8;documentprintedpage+1): earlier2024 sixmodelsGPT3.5/GPT4o/ClaudeHaiku3.5/Llama3-8B/Llama3.1-70B/Mistral7B;newcohortHaiku4.5/Gemini3Flash/GPT5.4Mini/OLMo3-7B/Qwen3-14B/MistralNemo12B(mid2024exception).4topics1000texts/topic sameprompts,temperature.5topP.95,otherdefaultsnotmatched.2048token cap,GPT5.4Minihits4-16%dependingtopic;Qwenreasoningdisabled. sameinstructionbutdifferentroleimplementation(openno-systemrole concatenatedvsclosedAPI system).Mistral7B2rerunsbridgingcheck.\n§4.1pp9-10 cleaningspaCy3.8.7en_core_web_lg;drop3%repetitioncode/nonEnglish,keepdisclaimer/selfreference. §4.2pp10-13 neweroutputwordcounts higher,TTRandvocabularysizeconfoundedbylength. DisclaimersClaudeHaiku4.5reported46%butGPT5.4Mini0.2%,model/topicconditional;OLMo316%selfreference. HumanreferenceReddit/Reutersnonpromptmatched andonlyrepo,notsubjectiverating.\n§5.1pp14-15 PCA onlyhealthmisinformation,150mostfrequentwords50%culling;maxnonoverlap10kwordchunks varying30-125chunks/model;PC1explains37.6%PC211.6% §5.2p16. New2026loadingsdirectargumentativecausal/epistemic/contrastiveverbs;old2024formalnominalization (§5.2p17;§7p24). EarliermodelMistralbridgeholds2reruns.\n§6pp18-23 regex35contractions in6categories,normalizemillionwords,ambiguityis/has would/had unresolved;newcohortvariation1200-30000per million,notuniformcontractiontrend. Negation9x2024evenremoveClaudeoutlier,butnoAIflavorrating.\n§7pp24-25 limits/explanations: idiolectmetaphor/fixedversion;causescomplexoutsidescope,sharedtrainingprovidersspeculation;RLHF/systempromptdiscussionnotisolatedinterventions. Their claim 'cannot be prompt-engineered away' exceeds their own fixedpromptprotocol: do NOT adopt as established general result. No deployment/prod evidence.\nPermitted conclusions: style evolves across theseversioncohorts and remainsmodelspecific;someAI-associatedpatternsstrongerwhileothersweaker,notmonotonicglobalAIflavorincrease. Descriptiveidentificationisnotaninterventiontowriterquality;knowingfeaturedifferencealone doesnotmeasureproductivebenefit ordeploymentadoption. UserperceptionthatnowmoreAIflavorremainsempiricalhypothesisnotrebuttedbythesepapers.\n",
+  "defensive_writing": {
+    "id": "2610.11355v1",
+    "url": "https://arxiv.org/html/2610.11355v1",
+    "date": "2026-10-08",
+    "status": "methods/results/limits/relevantappendices verified by primary and lexical_syntax reviewer",
+    "anchors": [
+      "§2 sample77paragraphs20EnglishCS papers;12models",
+      "§3.2 review vs polish context and repeated review/revise",
+      "§3.4 AIreview scores and humanreaders",
+      "Limitations",
+      "AppB3 settings",
+      "AppC coder verification",
+      "AppE2 humanstudy"
+    ],
+    "claims": "特定review提示下跨GPT版防御增加；机器审稿评分与四读者体验方向不一致。polish-only各版接近原文。",
+    "limits": "4读者20段80读；CI按段落而非人群。P1/P5整段改写非独立防御句干预。理解题均100%。较新GPT highreasoning，单次采样；不识别训练原因或普遍中文AI味趋势。"
+  },
+  "applications": [
+    {
+      "id": "2605.19516",
+      "url": "https://arxiv.org/pdf/2605.19516",
+      "anchors": "§3–4PDFpp4–9;AppA2pp13–14",
+      "method": "HIP baseSFT+多轮改写，有代码数据adapters",
+      "limit": "GPTZero/Pangram指标，语义模型评分，无真人自然感；GPT4.1nanoAPI微调迁移失败；非线上部署证据"
+    },
+    {
+      "id": "2607.09524",
+      "url": "https://arxiv.org/pdf/2607.09524",
+      "anchors": "§3.4p7;§4–6pp12–22;§7.1p24",
+      "method": "CuREV+保留优质人类代码评论，改差评论并变化示例，LoRA下游训练",
+      "limit": "2作者100样本校准judge，无最终开发者体验study，非商业通用助手部署调查"
+    }
+  ],
+  "execution": {
+    "modelcalls": 0,
+    "experiments": 0,
+    "training": 0
+  },
+  "decision": "纠正没有应用的笼统前提：研究原型存在，产品采用未知。保留具体趋势证据，不宣称普遍AI味递增。研究价值须按描述、机制、干预效果与部署分开。"
+}

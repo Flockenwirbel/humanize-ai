@@ -1,0 +1,1967 @@
+                                             Structured Style-Rewrite with Chain-of-Thought Planning for
+                                                          Low-Resource Character Dialogue
+
+                                                                                   Chanhui Zhu
+                                                                           Guangdong University of Finance
+                                                                             241543255@m.gduf.edu.cn
+
+
+
+                                                              Abstract                            tinctive character styles, especially under low-
+                                                                                                  resource conditions.
+
+
+
+
+arXiv:2603.05933v2 [cs.CL] 19 May 2026
+                                              Applying Small Language Models (SLMs)                  This diﬀiculty stems from two fundamen-
+                                              to Chinese character-driven generation re-          tal challenges. First, character style is inher-
+                                              mains challenging due to data scarcity
+                                                                                                  ently high-dimensional, involving lexical pref-
+                                              and the diﬀiculty of disentangling char-
+                                              acter style. Standard Supervised Fine-              erences, syntactic patterns, pragmatic tenden-
+                                              Tuning (SFT) often captures surface-level           cies, and idiosyncratic speech habits. Second,
+                                              semantics but produces frequent “Out-Of-            most fictional characters exist in extremely
+                                              Character” (OOC) outputs. We frame this             low-resource settings, where only a small num-
+                                              as a controlled sentence-level style rewrit-        ber of utterances are available. While prior
+                                              ing task, which isolates stylistic quality          work on text style transfer has shown promis-
+                                              from dialogue context management. We
+                                                                                                  ing results in controlling attributes such as sen-
+                                              propose a Structured Style-Rewrite Frame-
+                                              work that decomposes character style into
+                                                                                                  timent or register (Gao et al., 2019; Hu et al.,
+                                              interpretable format signature, syntactic,          2023; Smith et al., 2020), most approaches rely
+                                              and pragmatic dimensions, combined with             on holistic latent embeddings or large anno-
+                                              Chain-of-Thought (CoT) supervision for              tated datasets, limiting their interpretability
+                                              explicit style planning. A CoT-Shared Di-           and effectiveness for low-resource, fine-grained
+                                              rect Preference Optimization (DPO) stage            character modeling. Moreover, prompt-based
+                                              further aligns style planning with surface          role-playing with large language models often
+                                              realization by ensuring preference learning
+                                                                                                  suffers from stylistic instability and frequent
+                                              targets output-level style execution rather
+                                              than reasoning trace differences. Exper-            out-of-character (OOC) behaviors.
+                                              iments across eight characters from four               To address these challenges, we propose a
+                                              diverse source domains demonstrate that             Structured Style-Rewrite Framework that de-
+                                              our method enables a Qwen3-1.7B model               composes character style into format signature
+                                              to achieve a Valid Style Score of 0.632             (TF-PMI keywords and punctuation), syntac-
+                                              while maintaining strong semantic fidelity          tic (six statistical dimensions), and pragmatic
+                                              (0.878), placing on the Pareto frontier
+                                                                                                  components, and employs a two-stage train-
+                                              among the evaluated systems and outper-
+                                              forming significantly larger baselines (e.g.,       ing pipeline (SFT + CoT-Shared DPO) to
+                                              GLM-4.7) on consumer hardware.                      bridge style planning and surface realization
+                                                                                                  (Figure 1).
+                                         1    Introduction
+                                                                                                  Contributions. Our main contributions are
+                                         Controllable dialogue generation is a central            summarized as follows:
+                                         problem in generative AI. Character-driven
+                                         applications—such as animation, games, and                • Structured Style Representation.
+                                         fictional narratives—require both consistent                We decompose character style into inter-
+                                         stylistic identity and faithful content preserva-           pretable format signature, syntactic, and
+                                         tion, a requirement we study in the controlled              pragmatic components unified into a com-
+                                         setting of sentence-level style rewriting. De-              positional style vector, enabling transpar-
+                                         spite recent advances, existing dialogue models             ent conditioning under low-resource con-
+                                         still struggle to reproduce consistent and dis-             straints.
+
+                                                                                              1
+    A. Structured Style Construction                                                                     Tang et al. (2025) propose Role-Aware Rea-
+                                                Lexical (L)
+                                                [" 喵", " 沐沐", "~"]
+                                                                                                       soning for multi-turn role-playing dialogue;
+                                                Syntactic (S)                   Sstyle
+      Target Corpus
+      (e.g., Muice)
+                        Style Disentanglement   MDD: 0.14, V/N: 0.82,
+                                                Q: 0.05, I: 0.02, F: 0.08,
+                                                MD: 0.11                       = {L, S, P }
+                                                                                                       our work complements theirs by focusing
+                                                Pragmatic (P )
+                                                [Cute, Energetic, ...]
+                                                                                                       on low-resource sentence-level rewriting with
+                                                                                                       static structured style vectors.
+    B. Training with Explicit CoT
+                                                <think>
+      Input (xN eu )
+         ” 你好”
+                              LLM + LoRA
+                                                1. Cute persona
+                                                2. Inject ” 喵”
+                                                                               Output (ytarget )
+                                                                                ” 你好喵 ~”
+                                                                                                       2.2 Retrieval-Based and
+                                                3. Tone Adjustment
+                                                </think>
+                                                Joint loss on CoT and output
+                                                                                                           Rewrite-Based Dialogue Systems
+    C. Inference (With CoT)
+                                                <think>                                                Retrieval-based dialogue systems select re-
+      Input (xN eu )                            1. Cute persona                Output (ypred )
+         ” 你好”
+                              LLM + LoRA        2. Inject ” 喵”
+                                                3. Tone Adjustment
+                                                </think>
+                                                                                ” 你好喵 ~”               sponses by matching the dialogue context
+                                                      Enable thinking
+                                                                                                       with candidate utterances from a corpus (Yan
+                                                                                                       et al., 2016; Wu et al., 2017; Zhou et al.,
+Figure 1: Overview of the proposed structured                                                          2018). Recent retrieval-augmented generation
+style modeling and style-conditioned generation
+                                                                                                       (RAG) frameworks further integrate external
+framework.
+                                                                                                       knowledge to improve factuality and relevance
+                                                                                                       (Xu et al., 2022; Yu et al., 2024). Several
+    • CoT-Shared DPO. We introduce CoT                                                                 studies have also explored retrieval-based or
+      supervision for explicit style planning                                                          rewrite-based strategies for character-style di-
+      and a CoT-Shared DPO stage that con-                                                             alogue generation (Han et al., 2022; Fu et al.,
+      centrates preference gradients on output-                                                        2021). In non-parallel author-style rewriting,
+      level execution, preventing reasoning-                                                           the DRAG framework introduces explicit at-
+      trace shortcuts.                                                                                 tribute control through a director-generator
+                                                                                                       design (Singh et al., 2021), which is closely re-
+    • Empirical Validation. Experiments                                                                lated to our rewrite-based setting.
+      across eight characters demonstrate
+      Pareto-optimal style–semantic balance                                                            2.3 Few-Shot and Low-Resource Style
+      (VSS 0.632, Semantic 0.878), with                                                                    Learning
+      few-shot adaptation (N=25) to unseen                                                             With the increasing capabilities of large lan-
+      characters under cold-start conditions.                                                          guage models, few-shot learning has become a
+                                                                                                       common paradigm for dialogue style transfer
+2        Related Work                                                                                  (Roy et al., 2023; Krishna et al., 2022). Tech-
+                                                                                                       niques such as pseudo dialogue prompting re-
+2.1          Style-Controlled and                                                                      trieve relevant character histories to improve
+             Persona-Based Dialogue                                                                    stylistic consistency under limited supervision
+             Generation                                                                                (Han et al., 2022).
+Controlling stylistic attributes in dialogue gen-                                                         Krishna et al. (2022) further study low-
+eration has been extensively studied in both                                                           resource multilingual style transfer with con-
+text style transfer and persona-based dialogue                                                         trollable few-shot conditioning. Compared
+systems. Early work focused on learning la-                                                            with example-driven approaches, our method
+tent style representations or disentangling con-                                                       emphasizes explicit structured style vectors for
+tent and style (Gao et al., 2019; Hu et al.,                                                           improved interpretability under sparse data.
+2023). In persona-based dialogue, style or per-
+sona traits are typically encoded as holistic em-                                                      3 Method
+beddings or discrete attribute labels (Smith                                                           3.1 Task Formulation
+et al., 2020). Recent work also explores low-
+                                                                                                       Given a neutral sentence x and a target style
+dimensional style representations for disentan-
+                                                                                                       vector S, the character style transfer task aims
+gling stylistic factors (Khalid et al., 2025).
+                                                                                                       to generate a stylized sentence:
+   These approaches generally rely on large
+annotated datasets or opaque representations,
+                                                                                                                         y = f (x, S)               (1)
+limiting their applicability to low-resource
+character settings with fine-grained style re-                                                           The generated sentence y must preserve
+quirements.                                                                                            the semantic proposition of x (content con-
+
+                                                                                                   2
+ Table 1: Structure of the style input vector S.               tion patterns (e.g., multi-“!”/“?”, interrobang,
+                                                               ellipsis, repeated tildes) together with special
+Component          Dim.        Description
+                                                               symbols and emoji, and retain active items
+Format      Signa- |V| + |P|   TF–PMI-ranked                   above a fixed threshold as the punctuation sig-
+ture                           character-specific   key-
+                               words and punctuation           nature list.
+                               tendencies
+Syntactic          6           Statistical     syntactic       Syntactic Style Features. Rather than
+                               style vector
+Pragmatic          50          Multi-label style distri-       relying on constituency parse-based PCFG
+                               bution predicted by the         statistics, we adopt six interpretable statis-
+                               refiner                         tical dimensions that directly capture the
+                                                               surface-level rhythmic and structural habits
+                                                               of character speech. Specifically, we compute:
+sistency), conform to the stylistic constraints
+                                                               (1) MDD (mean dependency distance, reflect-
+specified by S (style consistency), and remain
+                                                               ing structural complexity), (2) verb–noun ra-
+grammatically fluent.
+                                                               tio (action vs. description propensity), (3)
+   This task corresponds to a rewrite-based
+                                                               question ratio (fraction of interrogative utter-
+variant of text style transfer (Gao et al., 2019;
+                                                               ances), (4) imperative ratio (fraction of imper-
+Hu et al., 2023; Smith et al., 2020), where the
+                                                               ative constructions), (5) fragment ratio (col-
+objective is to rewrite the input sentence into a
+                                                               loquial compression), and (6) marker density
+target character style while preserving its orig-
+                                                               (discourse particle frequency).
+inal content.
+   The style input S is defined as a structured                   These dimensions are computed directly
+vector, formally represented as:                               from dependency parses of the character cor-
+                                                               pus using HanLP (He and Choi, 2021), yield-
+                                                               ing a compact vsyn ∈ R6 that captures dom-
+ S = [Format Signature, Syntactic, Pragmatic]                  inant structural tendencies while preserving
+                                            (2)                interpretability. Formal definitions and per-
+   Each component of the structured style vec-                 character values are provided in Appendix D.
+tor S can be further decomposed into multiple
+interpretable sub-dimensions. A brief defini-                  Pragmatic Style Modeling. While lexi-
+tion of the style vector is shown in Table 1.                  cal and syntactic features capture surface-level
+   Detailed descriptions and examples of these                 style markers, pragmatic tendencies (personal-
+dimensions are provided in Appendix A.                         ity traits, emotional tone, social stance) de-
+   The structured vector S can be instantiated                 termine how a character expresses meaning
+either as a set of numerical vectors or as a                   beyond word choice and sentence structure.
+collection of control prompts that constrain                   Rather than sequentially predicting pragmatic
+stylistic generation. These two representations                styles—which may propagate errors—a style
+are introduced separately and applied in dif-                  profile is constructed as a soft conditioning sig-
+ferent experimental settings in the subsequent                 nal encoding the global distribution of prag-
+sections.                                                      matic tendencies inferred from the character
+                                                               corpus. As the ablation study confirms (§4.4),
+3.2   Style Representation and                                 pragmatic features provide fine-grained refine-
+      Extraction                                               ments (∆ = −0.025) that complement the
+Style Format Signature Construction.                           dominant lexical component rather than act-
+Inspired by Roy et al. (2023), we extract                      ing as an independent primary driver of style
+character-specific keywords via a TF-weighted                  transfer.
+PMI scheme with cross-corpus balanced nor-                        Initial pragmatic labels are obtained via
+malization (see Appendix C).                                   clustering-based heuristics on character utter-
+   The resulting TF–PMI scores construct the                   ances, which may introduce label noise under
+lexical subcomponent of the format-signature                   low-resource conditions. To improve reliabil-
+component of S.                                                ity, we train a Context-Aware Style Refiner
+   For punctuation tendencies, we compute                      (Appendix E) that corrects pseudo-labels via
+turn-level activity rates of composite punctua-                prototype-guided refinement.
+
+                                                           3
+3.3     Conditional Style Transfer                     guage modeling objective is applied jointly
+3.3.1  Conditional LoRA with Style                     to both the reasoning trace and the final re-
+       Prefix Injection                                sponse.
+We adopt Low-Rank Adaptation (LoRA) as                 3.3.4 Training Objective
+the basis for parameter-eﬀicient fine-tuning.          The overall training objective applies hierarchi-
+Instead of directly modifying the backbone             cal weighting to the language modeling losses
+model parameters, we inject structured style           over the CoT reasoning trace and the final styl-
+information through a learnable style prefix.          ized output:
+Style Encoder. We introduce a lightweight
+neural encoder, denoted as StyleEncoder,
+                                                             Ltotal = λCoT · LCoT + λout · Lout ,   (3)
+which maps a structured syntactic style vec-
+tor into the hidden representation space of the           where LCoT is the standard autoregressive
+backbone language model. Given a syntactic             loss over the <think> reasoning segment, Lout
+style vector ssyn ∈ R6 , the encoder produces a        is the autoregressive loss over the final styl-
+style embedding estyle = StyleEncoder(ssyn ),          ized response, and we set λCoT = 0.7 and
+  where estyle matches the model hidden di-            λout = 1.0, where the CoT weight balances su-
+mension.                                               pervision effectiveness against overfitting risk
+Prefix Injection. During the forward pass,             (see Appendix O.4 for a training dynamics
+the style embedding is prepended to the token          analysis).
+embeddings of the input sequence, forming a            3.3.5 Preference-Based Style
+soft prompt that conditions generation. This                    Alignment
+prefix is masked from the language modeling
+                                                       Although SFT with CoT supervision estab-
+loss, ensuring that it serves solely as a condi-
+                                                       lishes reliable style planning, we observe a per-
+tioning signal rather than a generation target.
+                                                       sistent gap between the model’s internal rea-
+   By injecting style information as a prefix
+                                                       soning and its surface realization: the model
+rather than as textual tokens, the model is
+                                                       occasionally identifies correct stylistic strate-
+encouraged to internalize structured stylistic
+                                                       gies in its CoT trace but fails to execute them
+constraints within its latent representations.
+                                                       in the final output (see Appendix O for exam-
+3.3.2    Instruction-Based Input                       ples). To bridge this gap, we introduce a sec-
+         Formulation                                   ond training stage based on Direct Preference
+We formulate the task using an explicit in-            Optimization (Rafailov et al., 2024).
+structional prompt containing character iden-          Hard Negative Construction. To con-
+tity, stylistic profiles, and the neutral input        struct preference pairs, we generate rejected
+(see Appendix K for prompt templates).                 samples by removing the Lexical Signature
+   This formulation reframes style transfer as         from the conditioning prompt and re-running
+an explicit transformation task rather than a          inference with the SFT model. This pro-
+conversational response, thereby reducing se-          duces outputs that are semantically faithful
+mantic leakage and stabilizing training.               but stylistically bland—precisely the hard neg-
+3.3.3 Chain-of-Thought Supervision                     ative that forces DPO to learn lexical integra-
+                                                       tion rather than semantic shortcuts. Pairs
+To enable the model to handle styles that in-
+                                                       with a length ratio outside (0.6, 1.5) are fil-
+volve semantic inversion or implicit reasoning,
+                                                       tered to prevent length-based reward hacking.
+we incorporate chain-of-thought (CoT) super-
+vision during training. Each training target           CoT-Shared DPO. Standard DPO ap-
+consists of a reasoning trace followed by the          plied to CoT-augmented models suffers from
+final stylized output.                                 a CoT shortcut: the model discriminates cho-
+   This design encourages the model to explic-         sen and rejected samples by exploiting dif-
+itly reason about how stylistic constraints in-        ferences in the reasoning trace rather than
+teract with semantic content, rather than re-          learning from output-level style execution. To
+lying on shallow pattern matching. The lan-            prevent this, we share the chosen sample’s
+
+                                                   4
+Table 2: Baseline models and proposed variants.           Table 3: Automatic evaluation results on the Hy-
+                                                          brid Test Set.
+    Label     Paradigm                Backbone
+    Baseline A RAG + Few-shot         Qwen3-1.7B                                                                                                                                               Valid
+                                                          Model                                                                 Semantic Style H-Score
+    Baseline B Vanilla SFT            Qwen3-1.7B                                                                                                                                               Style
+    Baseline C Strong LLM Prompting   GLM-4.7             Ours(DPO)                0.878 0.730 0.759 0.632
+    Ours(SFT) Structured SFT + CoT Qwen3-1.7B             Ours(SFT)                0.897 0.656 0.719 0.610
+    Ours(DPO) SFT + CoT-Shared DPO Qwen3-1.7B             Baseline B (Vanilla SFT) 0.883 0.580 0.666 0.537
+                                                          Baseline C (GLM-4.7)     0.614 0.958 0.740 0.194
+                                                          Baseline A (RAG+FS)      0.770 0.702 0.688 0.407
+
+<think> content across both chosen and re-                                                                    Semantic vs Style Density by Model
+jected pairs. Because the CoT segment is iden-                          1.0
+                                                                                        Ours(SFT)                               Ours(DPO)                          Baseline A (RAG+FS)
+
+tical, its gradient contributions cancel to zero,                       0.8
+
+forcing DPO gradients to concentrate on the                             0.6
+                                                          Style Score
+output segment.                                                         0.4
+
+                                                                        0.2
+
+Training Configuration. We apply DPO                                    0.0
+                                                                                                                                                            0.0   0.2     0.4    0.6
+                                                                                                                                                                        Semantic Score
+                                                                                                                                                                                         0.8    1.0
+                                                                                 Baseline B (Vanilla SFT)                 Baseline C (GLM-4.7)
+to the SFT checkpoint (Model(SFT)) with                                 1.0
+
+
+β = 0.1 and a learning rate of 5 × 10−7 . The
+                                                                        0.8
+
+                                                                        0.6
+
+final checkpoint is selected at Step 150 based            Style Score   0.4
+
+on validation style metrics.                                            0.2
+
+                                                                        0.0
+                                                                           0.0   0.2     0.4    0.6     0.8    1.0 0.0   0.2     0.4    0.6     0.8   1.0
+                                                                                       Semantic Score                          Semantic Score
+4       Experiments
+                                                          Figure 2: Kernel density scatter plot of semantic
+This section evaluates the proposed                       and style scores across models.
+lightweight role-playing framework in terms
+of controllability, robustness, and semantic
+fidelity under style transfer settings. The eval-         mean of Semantic and Style, measuring their
+uation covers automatic metrics, LLM-based                joint optimization). The style discriminator
+judgment, and human assessment.                           uses chinese-roberta-wwm-ext (Cui et al.,
+                                                          2021) with a 256-dimensional projection head,
+4.1      Experimental Setup                               trained on a character-stratified 80/20 split of
+Datasets. We evaluate on Chinese dialogue                 the stylized training utterances; centroids are
+datasets spanning diverse domains. The train-             computed exclusively from the training split
+ing corpus contains 8,272 synthetic pairs be-             and remain frozen during evaluation. Full
+fore oversampling (9,521 after), across eight             training hyperparameters are listed in Ap-
+characters with a strict 1:1 neutral-to-style ra-         pendix E.4. Human evaluation uses single-
+tio. Per-character details are in Appendix F              response absolute scoring on a 1–5 Likert scale
+(Table 13).                                               along three dimensions (see Section 4.2.3).
+Baselines. We compare against three repre-                4.2 Main Results
+sentative paradigms spanning retrieval, multi-
+                                                          4.2.1 Automatic Evaluation Results
+task SFT, and strong LLM prompting, as sum-
+marized in Table 2. Baseline C uses GLM-4.71              Table 3 summarizes the evaluation results, and
+as the prompting backbone.                                Figure 2 visualizes the joint score distribution.
+                                                             All six Wilcoxon signed-rank tests (two-
+Metrics. Automatic evaluation uses four                   sided; Ours(DPO) vs. Baselines A/B/C, on
+metrics: Semantic Score (cosine similarity                both Semantic and Valid Style Scores) yield
+via BGE-large-zh-v1.5), Style Score (co-                  p < 0.001 (Bonferroni-corrected α′ =
+sine similarity to the target character’s cen-            0.0083). Against Baseline B—the most rele-
+troid from a RoBERTa-based style discrim-                 vant ordinary-SFT counterpart—Ours(DPO)
+inator), Valid Style Score (Svalid = Sraw ×               maintains comparable Semantic Score (0.878
+I(Semantic > 0.75)), and H-Score (harmonic                vs. 0.883) while raising Valid Style Score from
+    1
+     GLM-4.7 is a model within the GLM-4.5 ARC fam-       0.537 to 0.632; the effect size is r = 0.305
+ily (Team et al., 2025).                                  (medium effect (Cohen, 1988)).
+
+                                                      5
+   Table 4: LLM-as-a-Judge evaluation results.               4.3 Analysis
+
+ Model                       Intent Relevance Persona        This section provides an in-depth analysis of
+                                                             the experimental results, focusing on the trade-
+ Ours(DPO)                4.812       4.773      3.142
+ Ours(SFT)                4.851       4.806      2.792       off between semantic fidelity and stylistic ex-
+ Baseline C (GLM-4.7)     4.456       3.932      4.918       pressiveness, the contribution of preference
+ Baseline B (Vanilla SFT) 4.202       3.648      3.799       alignment, the role of CoT supervision, and
+ Baseline A (RAG+FS)      4.168       4.019      2.847
+                                                             few-shot adaptation.
+
+Table 5: Human evaluation results (mean scores               4.3.1 Style–Semantic Trade-off
+on a 1–5 Likert scale).                                      The results reveal a fundamental trade-off
+                                                             faced by existing style transfer approaches.
+                           Semantic Naturalness Usability
+Model
+                             (Q1)      (Q2)      (Q3)
+                                                             Retrieval-based methods and semantic
+Ours(DPO)                    4.41      2.83       2.93       hallucination. Baseline A (RAG) achieves
+Baseline B (Vanilla SFT)     4.47      2.60       2.73
+Baseline C (GLM-4.7)         3.24      3.02       2.81       a moderate Semantic Score (0.770) and Style
+                                                             Score (0.702), yielding a Valid Style Score of
+                                                             0.407. Qualitative inspection confirms that re-
+4.2.2    LLM-as-a-Judge Evaluation                           trieved utterances frequently diverge from the
+                                                             neutral input’s semantics (see Appendix O.5
+Given the limitations of automatic metrics                   for representative examples).
+in capturing pragmatic coherence, we employ
+DeepSeek V3 (DeepSeek-AI, 2024) as an LLM                    Style failure in vanilla fine-tuning. Base-
+judge.2 Each output was rated on a 1–5                       line B (Vanilla SFT) shares the same instruc-
+scale for intent preservation (fidelity to the               tional prompt format as our method (includ-
+original semantic proposition), contextual rel-              ing keywords and punctuation tendencies) but
+evance (dialogue coherence), and persona con-                lacks structured style conditioning, chain-of-
+sistency (alignment with the target character’s              thought supervision, and DPO. It achieves
+speaking style).                                             a Semantic Score comparable to Ours(SFT)
+                                                             (0.883 vs. 0.897) but a noticeably lower Style
+4.2.3    Human Evaluation                                    Score (0.580 vs. 0.656). Without structured
+                                                             style conditioning, vanilla SFT can preserve
+A human evaluation was conducted to assess
+                                                             surface-level semantics but struggles to reli-
+perceptual quality in realistic settings. Five
+                                                             ably inject character-specific stylistic features,
+annotators familiar with role-playing dialogue
+                                                             resulting in a Valid Style Score of 0.537—
+evaluated 450 items under blind conditions.
+                                                             meaningfully below Ours(SFT) (0.610) and
+Each item consisted of a target role, a neutral
+                                                             Ours(DPO) (0.632). The effect size of this
+sentence, and one rewritten output generated
+                                                             difference is medium (r = 0.305; see Ap-
+by Ours(DPO), Baseline B, or Baseline C; all
+                                                             pendix F.5 for full threshold sensitivity anal-
+ratings were given on a 1–5 Likert scale. The
+                                                             ysis).
+sample counts per model are reported in Ta-
+ble 5.                                                       Prompt-based methods under strong
+  Responses were rated on semantic faith-                    constraints. Baseline C attains a very high
+fulness (Q1: meaning preservation), natu-                    raw Style Score (0.958), but its Semantic Score
+ralness (Q2: authentic expression without                    drops to 0.614, substantially lower than our
+forced catchphrases), and overall usability                  variants (> 0.87).
+(Q3). Inter-rater reliability (Krippendorff’s α)                Baseline B’s output is nearly verbatim, con-
+yielded 0.608 for Q1, 0.561 for Q2, and 0.545                firming that without structured style condi-
+for Q3. Mean scores are in Table 5.                          tioning, vanilla SFT defaults to surface-level
+                                                             paraphrase when the character’s style is sub-
+   2
+     Evaluations were conducted via the DeepSeek V3.2        tle or its training corpus is sparse. Baseline C,
+API endpoint. V3.2 is an updated variant within the          by contrast, saturates its output with keyword-
+V3 model family and shares the same technical re-
+port (DeepSeek-AI, 2024); no separate report exists          list tokens regardless of semantic coherence—
+for this version.                                            “炼金术”, “璃月的契约”, and “岩王帝君之力”
+
+                                                         6
+ Model         Output (Zhongli; neutral: “周末              0.632).
+               我没有特别的安排，我会继续修行，提
+               升自己的实力。”)                                  Preference alignment improves style exe-
+ Ours(DPO)     周末我并没有特别的安排，只是继续                           cution. The DPO stage yields a meaningful
+               修行，提升自己的实力而已。
+ Baseline B    周末我没什么特别的安排，我还要继
+                                                          improvement in Valid Style Score (from 0.610
+               续修行，不断提升自己的实力。                             for Ours(SFT) to 0.632 for Ours(DPO)) while
+ Baseline C    岩元素之力无需刻意安排，吾将继续                           preserving strong semantic stability (> 0.87).
+               钻研炼金术之学问，以巩固与璃月的
+               契约……                                       This indicates that DPO improves execution of
+                                                          planned stylistic strategies rather than merely
+Table 6: Representative outputs for Zhongli illus-        intensifying surface-level style markers. The
+trating three distinct failure modes: near-verbatim       LLM-as-a-Judge evaluation corroborates this
+reproduction (Baseline B), lexical over-injection         finding: Ours(DPO) achieves a persona score
+(Baseline C), and principled minimal rewriting            of 3.14 (12.5% improvement over Ours(SFT)),
+(Ours(DPO)).                                              with intent preservation remaining stable. Hu-
+                                                          man evaluation corroborates these trends (Ta-
+are drawn directly from Zhongli’s TF-PMI list             ble 5): Ours(DPO) matches Baseline B on se-
+but introduce content entirely absent from the            mantic fidelity while outperforming it on Nat-
+neutral input, a failure mode that Valid Style            uralness (+0.23) and Usability (+0.20), and
+Score correctly penalizes (Baseline C: 0.194).            outperforms Baseline C by 1.17 points on Q1.
+Ours(DPO) achieves a minimal but principled               4.3.2 Case Study: Few-Shot
+rewrite: function words “并” and “只是... 而                        Adaptation in Unseen Domains
+已” introduce the character’s measured, re-                      (N=25)
+strained register without hallucinating world-
+specific content. Full multi-character compar-            To validate generalization to out-of-
+isons are provided in Appendix O.5.                       distribution characters, we conducted a
+                                                          case study on Frieren with N = 25 utterances.
+Persona Consistency: evaluation limita-                   Despite four of six syntactic dimensions
+tions and a genuine framework trade-off.                  falling outside the training distribution after
+Table 4 reveals that Ours(DPO) scores 3.142               normalization (Appendix G.1), Ours(DPO)
+on Persona Consistency, below both Base-                  successfully injected extracted lexical markers
+line C (4.918) and Baseline B (3.799). Since              (e.g., restrictive particles “只是... 而已”) and
+Baseline B receives the same keyword list as              structural habits while preserving semantic
+our model, the gap cannot be attributed to                fidelity and avoiding background hallucination
+keyword conditioning alone. We attribute it               (see Appendix G.2 for qualitative examples).
+instead to the CoT planning stage: by re-                 This suggests the framework captures abstract
+quiring explicit style transformation reason-             stylistic tendencies rather than memorizing
+ing prior to generation, our framework pro-               surface expressions, with robustness at the
+duces outputs that are deliberate and analyti-            boundary of its normalization range.
+cally structured, whereas Baseline B’s direct
+                                                          4.4 Ablation Study
+SFT learns holistic character imitation that
+evaluators perceive as more spontaneously in-             To validate the necessity and individual con-
+character. This represents a genuine trade-               tribution of each component, we conduct a
+off between interpretable, controllable condi-            training-time ablation study by removing one
+tioning and naturalness of persona expression.            component at a time from the full model. All
+The gap versus Baseline C reflects evaluator              variants are trained under identical conditions
+prior bias rather than framework failure: Ap-             to isolate the effect of each component. The
+pendix O.3 documents a representative case                results are summarized in Table 7.
+where GLM-4.7 achieves Persona=5 by satu-                    Every ablated variant of Ours(DPO) per-
+rating its output with character markers while            forms worse than or comparably to the full
+introducing semantically unrelated content, a             model on Valid Style Score, confirming that
+failure mode that Valid Style Score correctly             each component contributes positively to the
+penalizes (Baseline C: 0.194 vs. Ours(DPO):               overall framework.
+
+                                                      7
+          Table 7: Ablation study results.              ters identical. As shown in Table 7, stan-
+                                                        dard DPO yields a Valid Style Score of 0.610—
+                                                Valid
+Variant                Semantic Style H-Score
+                                                Style
+                                                        statistically indistinguishable from Ours(SFT)
+                                                        (0.610)—and reduces Semantic Score from
+Ours(DPO)               0.878   0.730   0.759   0.632
+Ours(SFT)               0.897   0.656   0.719   0.610   0.897 to 0.860. Training dynamics further cor-
+w/o CoT-Shared          0.860   0.731   0.753   0.610   roborate this: standard DPO reaches 100%
+w/o CoT                 0.894   0.640   0.707   0.577   pair accuracy by Step 60 and exhibits a mono-
+w/o FormatSignature     0.905   0.597   0.682   0.563
+w/o PragmaticStyle      0.885   0.691   0.736   0.607   tonically exploding reward margin (0.26 →
+w/o StructuralVector    0.879   0.703   0.741   0.609   3.26 by Step 220), characteristic of shortcut
+                                                        convergence.3 These results confirm that the
+                                                        CoT-Shared construction is necessary for di-
+Format signatures are critical. Remov-
+                                                        recting preference gradients toward output-
+ing the FormatSignature component causes
+                                                        level style execution.
+the largest drop in Valid Style Score (−0.069),
+reducing it from 0.632 to 0.563. This aligns            5 Conclusion
+with the intuition that character-specific vo-
+cabulary acts as the most direct and recogniz-          We present a two-stage framework for low-
+able surface-level style marker. The raw Style          resource character style transfer that decom-
+Score drops from 0.730 to 0.597, while Seman-           poses character style into interpretable for-
+tic Score increases, suggesting that without            mat signature, syntactic, and pragmatic com-
+lexical anchoring the model defaults to seman-          ponents, combined with Chain-of-Thought
+tically safe but stylistically bland outputs.           (CoT) supervision and a CoT-Shared DPO
+                                                        stage that bridges the gap between style plan-
+CoT supervision contributes to style                    ning and surface realization. Extensive ab-
+transfer. Removing CoT supervision re-                  lation confirms that format signatures serve
+duces Valid Style Score by 0.055 (from 0.632            as the primary style carrier while syntactic
+to 0.577). This suggests that chain-of-thought          and pragmatic features provide complemen-
+distillation functions as an effective training-        tary refinements. Experiments across eight
+time inductive bias, helping the model gen-             characters from four domains demonstrate
+erate higher-quality explicit reasoning traces          that Ours(DPO) achieves a Valid Style Score
+at inference time, thereby improving the pre-           of 0.632 while maintaining semantic fidelity
+cision of style planning before surface realiza-        (0.878), placing on the Pareto frontier among
+tion.                                                   the evaluated systems on consumer hardware.
+Pragmatic and syntactic components                      Few-shot adaptation to an unseen character
+provide fine-grained refinements. Re-                   under extreme cold-start (N=25) suggests that
+moving PragmaticStyle or StructuralVector               the model captures abstract stylistic tenden-
+causes drops of −0.025 and −0.023 in Valid              cies rather than memorizing surface expres-
+Style Score, respectively—measurable but sub-           sions. The core components of the framework
+stantially smaller than the format signature ef-        are language-agnostic in principle; extension
+fect (−0.069). The ablation pattern reveals a           to multilingual and non-fictional character set-
+clear hierarchy: format signatures serve as the         tings is a natural direction for future work.
+primary driver of style transfer, with the syn-
+                                                        Limitations
+tactic vector and pragmatic profile acting as
+secondary refiners that fine-tune model behav-          Contextual limitations. This work pri-
+ior, particularly in the context of DPO align-          marily focuses on sentence-level or short-turn
+ment.                                                   style rewriting. In real-world role-playing sce-
+                                                        narios, character consistency often depends on
+CoT-Shared design prevents shortcut
+                                                        long-term memory and cross-turn style evo-
+learning. To empirically validate the CoT
+                                                        lution. The current structured style vector
+shortcut hypothesis (Section 3.3.5), we train
+                                                           3
+a standard DPO variant in which the reason-                  Li Yunlong is an exception where standard DPO
+                                                        slightly outperforms CoT-Shared (0.549 vs. 0.510),
+ing trace is not shared across chosen and re-           likely due to domain-specific military vocabulary in its
+jected pairs, keeping all other hyperparame-            CoT traces correlating with output style quality.
+
+
+                                                    8
+S is statically extracted and does not yet in-          acters across diverse genres is a direction for
+corporate dynamic adjustments based on di-              future work.
+alogue history. This limitation mainly affects
+long-form multi-turn interactions, whereas the          Limited baseline coverage of direct style
+present study emphasizes controlled sentence-           transfer methods. While prior work on
+level rewriting.                                        conversation style transfer (e.g., DRAG (Singh
+                                                        et al., 2021)) shares conceptual motivations
+Completeness of style features. Al-                     with this study, existing implementations tar-
+though the proposed lexical, syntactic, and             get English dialogue and rely on surface-level
+pragmatic dimensions cover the major aspects            lexical substitution or template-based genera-
+of character style, certain subtle phenomena—           tion, making them diﬀicult to directly adapt
+such as sarcasm, wordplay, or culturally spe-           to Chinese role-playing settings under identi-
+cific metaphors—may not be fully captured by            cal low-resource constraints. Expanding base-
+the current statistical features. This limita-          line coverage to include comparable structured
+tion may lead to partial style loss for charac-         style transfer methods, once such methods be-
+ters whose personas rely heavily on implicit or         come available for Chinese, is a direction for
+subtextual cues.                                        future work.
+
+Cross-domain generalization within Chi-                 Lack of truly neutral source sentences.
+nese. While our training corpus spans four              Most publicly available Chinese dialogue cor-
+source domains—anime, war drama, sitcom,                pora (e.g., LCCC (Wang et al., 2020)) are
+and classical literature—all characters and             collected from social media and exhibit issues
+evaluation data are in Chinese. Results on              such as temporal bias, context fragmentation,
+non-ACG characters (Li Yunlong, Sheldon,                and strong Internet slang tendencies. As a
+Sun Wukong; see Table 15, Appendix F.7)                 result, constructing fully neutral and style-
+demonstrate that the framework generalizes              free source sentences (x) is extremely chal-
+across stylistic domains within this language,          lenging. Despite extensive cleaning and LLM-
+but cross-lingual transfer remains unexplored.          based neutral rewriting, the training data in-
+The syntactic feature extraction pipeline is in         evitably retains a weak implicit “netizen style,”
+principle language-agnostic (requiring only a           which may slightly interfere with stylistic pu-
+dependency parser for the target language),             rity.
+whereas the pragmatic label taxonomy is cur-
+rently tailored to anime-style dialogue and             The scarcity of high-quality Chinese
+would require domain-specific redesign for              role-playing corpora. High-quality Chi-
+other character types.                                  nese role-playing corpora remain scarce overall,
+                                                        regardless of whether the characters come from
+Test set scale and cross-domain cover-                  ACG or non-ACG domains. Existing corpora
+age. The Hybrid Test Set consists of 150                are often extracted directly from films and tele-
+samples (96 daily-chat + 54 cross-domain), a            vision works, and therefore depend heavily on
+scale constrained by computational and anno-            surrounding scene context, which makes them
+tation resources. While the Wilcoxon signed-            diﬀicult to use as standalone supervision for
+rank tests across 8 characters and 5 models             style learning. Another common alternative is
+provide statistically significant results (p <          LLM-generated synthetic dialogue, but such
+0.001), a larger test set would improve statisti-       data inevitably introduces stylistic bias and
+cal power and reduce variance in per-character          occasional OOC patterns. Our rewrite-based
+breakdowns. Moreover, the cross-domain sub-             augmentation pipeline partially addresses this
+set draws all 54 utterances from a single held-         bottleneck by constructing synthetic parallel
+out character (Raiden Shogun) and underwent             pairs from minimal seeds (as demonstrated
+manual neutralization; this tests the frame-            in the N = 25 cold-start case), but charac-
+work’s resistance to world-building content in-         ters relying heavily on historically grounded
+jection, but the single-character design limits         or professionally specialized speech may still
+the breadth of cross-domain claims. Expand-             require additional domain adaptation of the
+ing the test set with additional held-out char-         pragmatic classifier.
+
+                                                    9
+Bias in evaluation metrics. As observed                 tends toward conservative, near-verbatim out-
+in the LLM-as-a-Judge experiments, exist-               put rather than abstract style injection. Ex-
+ing automatic metrics and LLM-based evalu-              panding the neutral sentence distribution to
+ators still exhibit biases when balancing flu-          include cross-domain inputs during training is
+ency and faithfulness. In our setting, using            a natural mitigation direction.
+DeepSeek-V3 (DeepSeek-AI, 2024) as a judge
+for anime-character outputs also implicitly as-         Style intensity versus semantic fidelity
+sumes that the evaluator already has suﬀicient          in human perception. Human evaluation
+prior knowledge about the expected style of             reveals a perceptual divergence: annotators
+characters such as MuICE or Hu Tao; this                rate Baseline C (GLM-4.7 (Team et al., 2025))
+can favor familiar or overrepresented charac-           highest on Naturalness (Q2: 3.02) despite
+ters and may understate errors on rarer per-            its lowest automated scores, while Baseline B
+sonas. As a complementary validation step,              achieves the lowest Naturalness (2.60) with
+we therefore include human evaluation with              the strongest Semantic score (4.47). This
+annotators who are familiar with the target             suggests that human judgments of “style au-
+role-playing characters, which helps mitigate           thenticity” are influenced by surface-level lex-
+this evaluator-prior bias. Developing a more            ical familiarity—a phenomenon analogous to
+objective evaluation framework that can reli-           classifier saliency bias—rather than structural
+ably detect style hallucination remains an open         stylistic alignment. Establishing evaluation
+challenge for the community.                            protocols that disentangle perceived style in-
+                                                        tensity from genuine persona fidelity remains
+Subjectivity in Human Evaluation Al-                    an open challenge.
+though we employed multiple annotators, the
+evaluation of ’role-playing quality’ is inher-          Ethical Considerations
+ently subjective, as different users may have           This work focuses exclusively on fictional char-
+varying interpretations of a character’s per-           acter style modeling. The framework is not de-
+sona, reflected in the fair agreement rates.            signed for impersonating real individuals; all
+How to establish a style standard that can be           training characters are publicly available fic-
+defined and quantified by humans remains a              tional personas. The synthetic data pipeline
+subject requiring in-depth research.                    (Appendix I) includes explicit content filtering
+Reasoning–execution gap in DPO align-                   to remove harmful, violent, or personally iden-
+ment. Although the CoT-Shared DPO stage                 tifiable content. Data sources comply with
+successfully isolates output-level gradients and        their respective licenses and ACL data usage
+improves style execution, we observe that the           policies (Appendix H). We acknowledge the
+Chosen reward declines during training, indi-           theoretical risk of misuse for persona imper-
+cating a representation drag effect when se-            sonation, but note that the low-resource set-
+mantically similar pairs share latent features.         ting and character-specific style vectors sub-
+This suggests that DPO alignment under high             stantially limit transferability to arbitrary real-
+semantic overlap remains imperfect, and alter-          world targets.
+native preference optimization objectives (e.g.,
+those with explicit reward modeling) may be
+                                                        References
+better suited to this setting.
+                                                        Jacob Cohen. 1988. Statistical Power Analysis for
+Character–content domain mismatch.                        the Behavioral Sciences, 2nd edition. Lawrence
+Because training neutral sentences are derived            Erlbaum Associates.
+by rewriting the target character’s own ut-             Yiming Cui, Wanxiang Che, Ting Liu, Bing Qin,
+terances, the model is seldom exposed to in-              and Ziqing Yang. 2021. Pre-training with whole
+puts whose semantic domain diverges sub-                  word masking for chinese bert. IEEE/ACM
+stantially from the character’s habitual con-             Transactions on Audio, Speech, and Language
+                                                          Processing, 29:3504–3514.
+text. When such inputs occur at inference
+time (e.g., a sports metaphor directed at               DeepSeek-AI. 2024. Deepseek-v3 technical report.
+a classical-literature character), the model              Preprint, arXiv:2412.19437.
+
+
+                                                   10
+Hao Fu, Yifan Wang, Rui Song, Tiantian Hu, and              Dan Roth. 2023. Conversation style trans-
+  Jian-Yun Nie. 2021. Stylistic retrieval-based             fer using few-shot learning. arXiv preprint
+  dialogue system with unparallel training data.            arXiv:2302.08362.
+  arXiv preprint arXiv:2109.05477.
+                                                          Hrituraj Singh, Gaurav Verma, Aparna Garimella,
+Xiang Gao, Yizhe Zhang, Sungjin Lee, Michel                 and Balaji Vasan Srinivasan. 2021. DRAG:
+  Galley, Chris Brockett, Jianfeng Gao, and Bill            Director-generator language modelling frame-
+  Dolan. 2019. Structuring latent spaces for                work for non-parallel author stylized rewriting.
+  stylized response generation. arXiv preprint              In Proceedings of the 16th Conference of the Eu-
+  arXiv:1909.05361.                                         ropean Chapter of the Association for Computa-
+                                                            tional Linguistics: Main Volume, pages 863–873,
+Seungju Han, Byungsoo Kim, Jae-Yoon Yoo, Se-                Online. Association for Computational Linguis-
+  ungwon Seo, Sunwoo Kim, Enkhjargal Erdenee,               tics.
+  and Baikjin Chang. 2022. Meet your favorite
+  character: Open-domain chatbot mimicking fic-           Emily M. Smith, Diego Gonzalez-Rico, Emily Di-
+  tional characters with only a few utterances.            nan, and Y-Lan Boureau. 2020. Controlling
+  arXiv preprint arXiv:2204.10825.                         style in generated dialogue. arXiv preprint
+                                                           arXiv:2009.10855.
+Han He and Jinho D. Choi. 2021. The stem cell
+  hypothesis: Dilemma behind multi-task learn-            Yihong Tang, Kehai Chen, Muyun Yang, Zhengyu
+  ing with transformer encoders. In Proceedings             Niu, Jing Li, Tiejun Zhao, and Min Zhang. 2025.
+  of the 2021 Conference on Empirical Methods in            Thinking in character: Advancing role-playing
+  Natural Language Processing, pages 5555–5577,             agents with role-aware reasoning. Preprint,
+  Online and Punta Cana, Dominican Republic.                arXiv:2506.01748.
+  Association for Computational Linguistics.
+                                                          GLM Team, Aohan Zeng, Xin Lv, Qinkai Zheng,
+Zhe Hu, Zhiwei Cao, Hou Pong Chan, Jiachen Liu,            Zhenyu Hou, Bin Chen, Chengxing Xie, Cunxi-
+  Xinyan Xiao, Jinsong Su, and Hua Wu. 2023.               ang Wang, Da Yin, Hao Zeng, Jiajie Zhang, Ke-
+  Controllable dialogue generation with disentan-          dong Wang, Lucen Zhong, Mingdao Liu, Rui Lu,
+  gled multi-grained style specification and at-           Shulin Cao, Xiaohan Zhang, Xuancheng Huang,
+  tribute consistency reward. IEEE/ACM Trans-              Yao Wei, and 152 others. 2025. Glm-4.5: Agen-
+  actions on Audio, Speech, and Language Process-          tic, reasoning, and coding (arc) foundation mod-
+  ing, 31:188–199.                                         els. Preprint, arXiv:2508.06471.
+
+Osama Khalid, Sanvesh Srivastava, and Pad-                Yida Wang, Pei Ke, Yinhe Zheng, Kaili Huang,
+  mini Srinivasan. 2025. Slim-llms: Modeling                Yong Jiang, Xiaoyan Zhu, and Minlie Huang.
+  of style-sensory language relationships through           2020. A large-scale chinese short-text conver-
+  low-dimensional representations.       Preprint,          sation dataset. In CCF International Confer-
+  arXiv:2508.02901.                                         ence on Natural Language Processing and Chi-
+                                                            nese Computing, pages 91–103. Springer.
+Kalpesh Krishna, Deepak Nathani, Xavier Gar-
+  cia, Bidisha Samanta, and Partha Talukdar.              Yu Wu, Wei Wu, Chen Xing, Ming Zhou, and
+  2022. Few-shot controllable style transfer for            Zhoujun Li. 2017. Sequential matching network:
+  low-resource multilingual settings. In Proceed-           A new architecture for multi-turn response selec-
+  ings of the 60th Annual Meeting of the Associ-            tion in retrieval-based chatbots. In Proceedings
+  ation for Computational Linguistics (Volume 1:            of the 55th Annual Meeting of the Association
+  Long Papers), pages 7439–7468, Dublin, Ireland.           for Computational Linguistics (Volume 1: Long
+  Association for Computational Linguistics.                Papers), pages 496–505, Vancouver, Canada. As-
+                                                            sociation for Computational Linguistics.
+Cheng Li, Ziang Leng, Chenxi Yan, Junyi Shen,
+  Hao Wang, Weishi MI, Yaying Fei, Xiaoyang               Haojie Xie, Yirong Chen, Xiaofen Xing, Jingkai
+  Feng, Song Yan, HaoSheng Wang, Linkang                    Lin, and Xiangmin Xu. 2025. PsyDT: Using
+  Zhan, Yaokai Jia, Pingyu Wu, and Haozhen Sun.             LLMs to construct the digital twin of psycholog-
+  2023. Chatharuhi: Reviving anime character                ical counselor with personalized counseling style
+  in reality via large language model. Preprint,            for psychological counseling. In Proceedings of
+  arXiv:2308.09597.                                         the 63rd Annual Meeting of the Association for
+                                                            Computational Linguistics (Volume 1: Long Pa-
+Rafael Rafailov, Archit Sharma, Eric Mitchell,              pers), pages 1081–1115, Vienna, Austria. Asso-
+  Stefano Ermon, Christopher D. Manning, and                ciation for Computational Linguistics.
+  Chelsea Finn. 2024. Direct preference optimiza-
+  tion: Your language model is secretly a reward          Jing Xu, Arthur Szlam, and Jason Weston. 2022.
+  model. Preprint, arXiv:2305.18290.                         Beyond goldfish memory: Long-term open-
+                                                             domain conversation. In Proceedings of the 60th
+Shamik Roy, Raphael Shu, Nikolaos Pappas, El-               Annual Meeting of the Association for Compu-
+  man Mansimov, Yi Zhang, Saab Mansour, and                  tational Linguistics (Volume 1: Long Papers),
+
+
+                                                     11
+                                                                                                                                             0 X L F H  1  6 K R W  6 W D E L O L W \   & R V L Q H  6 L P L O D U L W \  W R Sfull
+    pages 5180–5197, Dublin, Ireland. Association                                                    
+                                                                                                             6   R Y H U D O O 
+    for Computational Linguistics.                                                                       / H [ L F D O
+                                                                                                             3 U D J P D W L F
+                                                                                                         6 \ Q W D F W L F
+Rui Yan, Yiping Song, and Hua Wu. 2016. Learn-
+                                                                                                     
+  ing to respond with deep neural networks
+
+                                                             & R V L Q H  V L P L O D U L W \
+                                                                                                     
+  for retrieval-based human-computer conversa-
+  tion system. In Proceedings of the 39th Inter-                                                     
+
+  national ACM SIGIR Conference, pages 55–64.                                                        
+                                                                                                                                                                                         & R Q Y H U J H G  D W  1     
+                                                                                                     
+An Yang, Anfeng Li, Baosong Yang, Beichen
+                                                                                                     
+  Zhang, Binyuan Hui, Bo Zheng, Bowen Yu,
+                                                                                                                                                                                                                                        
+  Chang Gao, Chengen Huang, Chenxu Lv, Chu-                                                                                                                              1  V K R W  V D P S O H  V L ] H
+  jie Zheng, Dayiheng Liu, Fan Zhou, Fei Huang,
+  Feng Hu, Hao Ge, Haoran Wei, Huan Lin, Jia-               Figure 3: N-shot stability curves of structured style
+  long Tang, and 41 others. 2025. Qwen3 technical           vectors on MuICE. The dashed line marks the au-
+  report. arXiv preprint arXiv:2505.09388.                  tomatic convergence point at N = 100.
+Tan Yu, Anbang Xu, and Rama Akkiraju. 2024. In
+  defense of rag in the era of long-context language
+  models. arXiv preprint arXiv:2409.01666.                  synonymous style markers under small-sample
+                                                            variance, we adopt an embedding-based com-
+Yaowei Zheng, Richong Zhang, Junhao Zhang,                  posite similarity.
+  Yanhan Ye, Zheyan Luo, Zhangchi Feng, and
+                                                               Specifically, we encode extracted discrete
+  Yongqiang Ma. 2024. Llamafactory: Unified
+  eﬀicient fine-tuning of 100+ language models.             features from the Format Signature and
+  In Proceedings of the 62nd Annual Meeting of              Pragmatic modules using BGE-large-zh-v1.5,
+  the Association for Computational Linguistics             then average them into high-dimensional cen-
+  (Volume 3: System Demonstrations), Bangkok,               troids for soft semantic alignment. For the
+  Thailand. Association for Computational Lin-
+  guistics.                                                 Syntactic module, we retain the original 6-
+                                                            dimensional statistical syntactic vector and
+Xiangyang Zhou, Lu Li, Daxiang Dong, Yi Liu,                measure cosine similarity directly. We then
+  Ying Chen, Wayne Xin Zhao, Dianhai Yu, and
+  Hua Wu. 2018. Multi-turn response selection
+                                                            evaluate module-wise similarities and the com-
+  for chatbots with deep attention matching net-            posite similarity cosS against the full-corpus
+  work. In Proceedings of the 56th Annual Meeting           reference vector.
+  of the Association for Computational Linguis-                As shown in Figure 3, the structured style
+  tics (Volume 1: Long Papers), pages 1118–1127,            vectors exhibit strong robustness even in low-
+  Melbourne, Australia. Association for Computa-
+  tional Linguistics.                                       resource settings. Syntactic similarity con-
+                                                            verges sharply from 0.964 (N = 10) to 0.987
+Chanhui Zhu. 2026.        Muice-dataset (revision           (N = 25), reaching 0.996 at N = 100, indi-
+  da57fb1).
+                                                            cating that core structural habits can be cap-
+A     Style Vector Definition Details                       tured with relatively few utterances. Format-
+                                                            signature and pragmatic centroids also remain
+Table 8 presents the complete list of the di-               high at N = 10 (0.968 and 0.971, respec-
+mensions of the structured style input vector               tively), showing resilience to format-signature
+S, which is summarized in the main paper for                sampling noise. Overall, at N = 25, the com-
+brevity. The full version is provided here to               posite style vector reaches cosS = 0.982, and
+ensure transparency and reproducibility.                    continues to improve gradually as N increases,
+                                                            with automatic convergence at N = 100 where
+B     Stability Analysis of Structured                      cosS = 0.991. These results provide empirical
+      Style Vectors                                         support for the feasibility of our low-resource
+A natural question for our low-resource frame-              (25-shot) style-rewrite setting, with strong sta-
+work is whether a small corpus (e.g., N = 25                bility guarantees.
+utterances) can statistically represent the full
+                                                            C TF–PMI for Lexical Style
+persona style profile. To answer this, we
+                                                              Feature Extraction
+conduct an N-shot stability analysis on the
+structured style vector. Because exact-match                Inspired by Roy et al. (2023), a Pointwise
+set metrics (e.g., Jaccard) can over-penalize               Mutual Information (PMI)-based method is
+
+                                                       12
+                 Table 8: Detailed dimensions of the structured style input vector S.
+
+ Module                 Sub-dimensions (Examples)                          Representation
+ Format    Signa- Emotion word frequency, onomatopoeia                     PMI-based           high-
+ ture             usage rate, character-specific expressions,              frequency     vocabulary
+                  punctuation habits (e.g., “na∼”, “this                   list plus punctuation
+                  king”)                                                   tendencies
+ Syntactic        MDD (syntactic complexity), verb–noun                    6-dimensional statistical
+                  ratio (action propensity), question ratio                vector extracted from de-
+                  (interrogative frequency), imperative ratio,             pendency parses
+                  fragment ratio, marker density
+ Pragmatic        Character personality and speaking tone                  Top-5 style labels ob-
+                  (e.g., tsundere, energetic, airheaded)                   tained via corpus-level
+                                                                           classification
+
+
+adopted to extract style-indicative lexical fea-        rather than merely separating “anime” from
+tures. Specifically, proxy utterances are first         “non-anime” language, all style corpora
+collected from each style-specific corpus and           (MuICE (Zhu, 2026), Ayaka, Zhongli, Hutao,
+tokenized using the HanLP (He and Choi,                 PsyDTCorpus, etc.)       are combined after
+2021) Python library. During preprocessing,             balanced down-sampling to form the global
+punctuation marks and a predefined list of Chi-         corpus. In addition, filtering thresholds are
+nese stop words are removed.                            applied to remove overly common words (e.g.,
+   However, the conventional PMI formulation            P (w) > 10%) and rare noisy words (e.g.,
+exhibits limited discriminative power when              P (w | t) < 0.01%).
+handling style-exclusive words (i.e., tokens               TF-PMI scores are computed across five dis-
+that appear only in a single style corpus).             tinct style corpora, and the most representa-
+Such words often receive identical high PMI             tive style-indicative words are selected. Vocab-
+scores, resulting in a loss of ranking granu-           ulary statistics and the Top-25 TF-PMI words
+larity. Moreover, standard PMI fails to ade-            for each style are shown in Table 9.
+quately reflect term frequency (TF) within a
+style, which is a crucial indicator for captur-            As shown in Table 9, the enhanced TF-PMI
+ing idiolectal habits and high-frequency stylis-        method effectively captures distinctive stylis-
+tic expressions.                                        tic characteristics across domains. For exam-
+   To address these limitations, a modified TF-         ple, tMuICE exhibits emotionally charged id-
+PMI scoring scheme is introduced by incor-              iolectal markers (e.g., “喵”, “沐沐”), while
+porating logarithmically smoothed term fre-             tAyaka reflects a more formal register aligned
+quency. The score is computed as:                       with its narrative background.       Although
+                                                        tZhongli and tHutao both belong to the “璃月”
+Score(w, t) = (1 + loge (Countt (w))) × I(w, t),        register, TF-PMI clearly differentiates their
+                                             (4)        styles, contrasting Hutao’s playful expres-
+where Countt (w) denotes the occurrence count           sions (e.g., “嘿嘿”) with Zhongli’s solemn
+of word w in style t, and I(w, t) represents the        lexical choices (e.g., “契约”, “帝君”). In con-
+PMI between the word and the style:                     trast, tPsyDTCorpus highlights empathetic and
+                                                        rational language characteristic of psychologi-
+                             P (w | t)                  cal counseling contexts.
+            I(w, t) = log2             .     (5)
+                              P (w)
+                                                          Overall, the TF–PMI formulation preserves
+Here, P (w | t) is the probability of observing         the interpretability of PMI-based methods
+w in style t, and P (w) denotes its probability         while improving discriminability through fre-
+in the global corpus.                                   quency weighting. This lexical representation
+   To establish a stable reference that dis-            serves as a transparent and controllable com-
+tinguishes different character styles                   ponent of the structured style vector.
+
+                                                   13
+              Table 9: Vocabulary size and high TF-PMI indicative words for five style spaces t.
+
+    Style Space t             Unique Tokens          High TF-PMI Indicative Words (descending)
+    MuICE                     968                    喵, 沐沐, AI, 恼, 沐雪, 女孩子, ~, 不行, 聊天, 呀, 可爱, 才,
+                                                     叫, 唔, 谁, 不会, 吃, 睡觉, 笨蛋, 答, 谢谢, 把, 即, 吧
+    Ayaka                     894                    稻妻国, 神里家, 稻妻, 大小姐, 家族, 传统, 文化, 奉行, 人民,
+                                                     眼狩令, 舞蹈, 神, 当地, 社, 美丽, 茶道, 祭典, 神社, 继承, 眼,
+                                                     责任, 美食, 参观, 剑术, 将军
+    Zhongli                   1235                   岩石, 岩, 璃月, 力, 璃, 契约, 炼金术, 月, 盐, 帝君, 魔神, 操控,
+                                                     王, 岩王, 并非, 大地, 封印, 研究, 作战, 掌握, 大陆, 学问, 客
+                                                     卿, 岩元素, 七星
+    Hutao                     890                    往生堂, 嘿嘿, 可是, 嘻嘻, 堂主, 惊喜, 有趣, 宝藏, 哎呀呀, 哦
+                                                     哦哦, 可不是, 诗歌, 不过, 神秘, 刺激, 哇, 可不, 冒险, 谜题, 灵
+                                                     魂, 胡桃, 奇妙, 生死, 哈哈哈, 亡灵
+    PsyDTCorpus               8031                   您, 感到, 时, 情绪, 探讨, 很好, 感觉, 开始, 提到, 沟通, 是否,
+                                                     尝试, 高兴, 担忧, 焦虑, 哪些, 当, 随时, 这, 关系, 压力, 怎样,
+                                                     讨论, 困扰, 愿意
+    1
+        Since PsyDTCorpus is substantially larger than other corpora (approximately 1 : 1 : 64), it is down-sampled
+        to achieve an approximate ratio of 1 : 1 : 2 to prevent distributional bias.
+
+
+D       Statistical Syntactic Style Vector                      4. Imperative Ratio:
+        Extraction
+                                                                                #(imperative sentences)
+To capture syntactic style patterns without                              IR =
+                                                                                  #(total sentences)
+relying on constituency parse-based PCFG
+statistics, we adopt six interpretable statisti-                  reflecting commanding or directive tenden-
+cal dimensions computed directly from depen-                      cies.
+dency parses of the character corpus. Each ut-
+terance is parsed using HanLP (He and Choi,                     5. Fragment Ratio:
+2021), and the following features are aggre-
+gated at the corpus level:                                               #(fragments or elliptical utterances)
+                                                                  FR =
+                                                                                #(total utterances)
+1. MDD (Mean Dependency Distance):
+                                                                  capturing colloquial compression and trun-
+                                1 ∑
+                                  N
+                                                                  cation habits.
+                     MDD =                 di
+                                N
+                                     i=1                        6. Marker Density:
+    where di is the dependency distance (num-
+                                                                              #(particles & interjections)
+    ber of words between head and dependent)                           MD =
+    for the i-th dependency relation. Higher                                       #(total tokens)
+    values indicate more complex syntactic                        encoding pragmatic stance and register.
+    structures.
+
+2. Verb–Noun Ratio:                                                These six dimensions are computed per char-
+                                                                acter and normalized to [0, 1] across the train-
+                             #(verbs)                           ing corpus, yielding a compact vsyn ∈ R6 . Ta-
+              VNR =
+                        #(verbs) + #(nouns)                     ble 10 reports the per-character values for the
+                                                                eight characters used in our experiments.
+    capturing the propensity for action-oriented
+    versus descriptive speech.                                  E Details of the Context-Aware
+3. Question Ratio:                                                Style Refiner
+
+                    #(interrogative sentences)                  This appendix provides detailed descriptions
+            QR =                                                of the Context-Aware Style Refiner, in-
+                       #(total sentences)
+                                                                cluding the style label taxonomy, dataset
+    measuring     interactional   drive              and        construction, training configuration, and ex-
+    information-seeking behavior.                               tended experimental results.
+
+                                                           14
+Table 10: Per-character values of the 6-dimensional        employ a weighted binary cross-entropy loss,
+statistical syntactic style vector.                        where higher weights are assigned to rare style
+                                                           labels.
+Character    MDD VNR        QR     IR    FR   MD
+MuICE         0.220   0.808 0.863 0.465 0.784 0.423
+Ayaka         0.410   0.084 0.138 0.181 0.279 0.067        E.4 Evaluation Metrics
+Zhongli       0.346   0.001 0.397 0.268 0.775 0.000
+Hutao         1.000   0.378 0.406 0.341 0.726 1.000        Given the multi-label and imbalanced nature
+Haruhi        0.489   0.379 0.790 0.281 1.000 0.422
+Li Yunlong    0.490   0.513 1.000 1.000 0.909 0.023        of the task, we adopt the macro-averaged
+Sheldon       0.266   0.000 0.600 0.440 0.659 0.486        F1 score as the primary evaluation metric.
+Sun Wukong    0.400   0.571 0.742 0.325 0.556 0.109        This metric equally weights all labels and
+                                                           is therefore sensitive to performance on rare
+                                                           styles.
+E.1   Style Label Taxonomy
+                                                             In addition, we apply dynamic per-label
+Following prior work on controllable dialogue              threshold optimization, where decision
+style modeling (Smith et al., 2020), we define             thresholds are independently tuned on the val-
+a taxonomy of 50 fine-grained character style              idation set to maximize the F1 score for each
+labels tailored to anime-style dialogue. The la-           style label.
+bels are grouped into four high-level categories:
+social stance, cognitive tendency, emotional
+tone, and core archetype. Table 11 presents                E.5 Extended Results and Ablation
+the complete label set.                                        Studies
+
+E.2   Dataset Construction                                 Under a fixed threshold setting, the proposed
+                                                           refiner achieves a macro-F1 score of 0.715.
+To construct reliable supervision for style re-            With dynamic per-label threshold optimiza-
+finement, we curate a gold-standard dataset                tion, performance further improves to 0.79, in-
+consisting of 731 manually annotated utter-                dicating that contextual refinement substan-
+ances. Among them, 444 samples are collected               tially enhances label reliability in low-resource
+from existing anime-style dialogue corpora, in-            settings.
+cluding MuICE (Zhu, 2026), ChatHaruhi (Li
+                                                              To assess the contribution of each de-
+et al., 2023), PsyDTCorpus (Xie et al., 2025),
+                                                           sign choice, we compare the proposed model
+and other fragmented materials collected from
+                                                           against two intuitive baselines.
+the internet. Due to limited character and
+style coverage, the remaining 287 samples are
+generated using large language models and                  Centroid-Only Classification. This base-
+subsequently filtered and re-annotated by hu-              line assigns style labels based solely on cosine
+man annotators to reduce annotation bias.                  similarity between response embeddings and
+   To alleviate severe label imbalance, we apply           style centroids, without considering conversa-
+oversampling to style labels with fewer than 23            tional context. The model yields a macro-
+instances, resulting in a balanced training set            F1 score of 0.39, demonstrating that static
+of 1,024 samples.                                          style prototypes are insuﬀicient for context-
+                                                           dependent style inference.
+E.3   Model Architecture and Training
+The Context-Aware Style Refiner is imple-                  End-to-End Input–Output Classifica-
+mented as a lightweight multi-layer perceptron             tion. This variant directly predicts style la-
+(MLP) with a single hidden layer. The model                bels from concatenated context and response
+takes as input the concatenation of utterance              embeddings, bypassing centroid-based style
+embeddings, context embeddings, and cluster-               priors. Despite its higher representational ca-
+based style prototype representations.                     pacity, this model underperforms the proposed
+  Training is performed using the Adam opti-               approach, suggesting that explicitly separat-
+mizer. Early stopping is applied based on val-             ing raw style signals from contextual represen-
+idation loss to prevent overfitting. To address            tations leads to more stable learning under lim-
+label imbalance in the multi-label setting, we             ited data.
+
+                                                      15
+                 Table 11: Style label taxonomy used for multi-label classification.
+
+        Category            Style Labels
+        Social stance     kind, modest, clingy, playful, cold, proud, sharp_tongued,
+                          subservient, submissive, controlling, strong, defensive,
+                          tsukkomi
+        Cognitive    ten- rational, curious, imaginative, cautious, idealistic, conserva-
+        dency             tive, radical, obsessive, hesitant
+        Emotional tone    energetic, optimistic, confident, passionate, melancholy, se-
+                          rious, emotional, sensitive, shy, irritable, anxious, lazy
+        Core archetype    tsundere, yandere, chuunibyou, cute, naive, airhead, elegant,
+                          humorous, loyal, responsible, willful, antisocial, talkative,
+                          masochistic, sadistic, evil
+
+
+E.6    Corpus-Level Pragmatic Style                   F.2 Training Data Scale and Sampling
+       Profiles                                           Ratio
+To support the claim that the refiner captures        To make the training data composition ex-
+distinct pragmatic tendencies across domains,         plicit, Table 13 reports the number of syn-
+we report the dominant style labels predicted         thetic (Neutral, Stylized) pairs per character
+on three representative corpora. Table 12 sum-        before and after oversampling. Each training
+marizes the dominant labels under the current         record contains exactly one neutral sentence
+local pipeline.                                       and one stylized target sentence, i.e., a strict
+                                                      1 : 1 neutral-to-style ratio.
+F     Experimental Setup Details                      F.3 Baseline Models
+
+F.1    Test Datasets                                  The      proposed     approach,     including
+                                                      Ours(SFT) and Ours(DPO), was com-
+To evaluate model performance under both ca-          pared against the following representative
+sual and cross-domain conditions, a Hybrid            paradigms. A summary of all baseline labels,
+Test Set consisting of 150 samples was con-           paradigms, and backbone models is provided
+structed, partitioned into two subsets:               in Table 2 in the main text; full descriptions
+                                                      are retained here for completeness.
+ • Daily Chat: 96 neutral conversational
+                                                       • Baseline A (RAG + Few-shot): A
+   utterances spanning everyday scenarios
+                                                         retrieval-augmented generation approach
+   (sampled from LCCC (Wang et al., 2020)).
+                                                         that retrieves stylistically similar utter-
+   This subset evaluates generalization in
+                                                         ances from the training set and incorpo-
+   common dialogue contexts.
+                                                         rates them as few-shot examples. This
+                                                         baseline represents a training-free alterna-
+ • Cross-domain Stress Test: 54 utter-                   tive. The same Qwen3-1.7B (Yang et al.,
+   ances derived from Raiden Shogun, a held-             2025) backbone was used as in our model.
+   out character not included in the training
+   set, provided by ChatHaruhi (Li et al.,             • Baseline B (Vanilla SFT): A multi-
+   2023). These utterances exhibit strong                task fine-tuned model trained on the
+   world-building characteristics and were               same data as our method but without
+   manually neutralized (e.g., transforming              chain-of-thought supervision or auxiliary
+   “pursuing eternity” into “pursuing lasting            losses. It receives the same instructional
+   values”). This subset assesses whether                prompt format as our method, including
+   models capture abstract style logic rather            the TF–PMI keyword list and punctua-
+   than memorizing character-specific con-               tion tendencies, to ensure a fair compar-
+   tent.                                                 ison of conditioning mechanisms rather
+
+                                                 16
+      Table 12: Corpus-level pragmatic style profiles predicted by the Context-Aware Style Refiner.
+
+      Corpus / Role             Setting              Dominant labels (activation)
+      MuICE (full corpus)       Top-5 export
+                                           cute (66%), energetic (57%), playful (41%), kind (31%),
+                                           rational (22%)
+      Hutao in ChatHaruhi Top-3 stats      energetic (81%), rational (71%), optimistic (38%), cute
+      (role subset)                        (26%), serious (13%)
+      PsyDTCorpus   coun- seed=42, thresh- kind (100%), rational (100%), curious (100%), serious
+      selor (500 sampled olded activation (100%), optimistic (99%)
+      dialogues)
+
+                      Table 13: Training data scale by character, with oversampling rates.
+
+          Character       Source Domain          Synthetic Pairs After Oversampling Rate (×)     Increase
+          MuICE           Anime                      2026                 2865           1.41    +41.41%
+          Haruhi          Anime                       852                 963            1.13    +13.03%
+          Ayaka           Anime                      1087                 1164           1.07    +7.08%
+          Hutao           Anime                       737                 763            1.04    +3.53%
+          Zhongli         Anime                       352                 373            1.06    +5.97%
+          Li Yunlong      War drama                  1382                 1520           1.10    +9.99%
+          Sheldon         Sitcom                     1138                 1175           1.03    +3.25%
+          Sun Wukong      Classical literature        698                 698            1.00    +0.00%
+          Total                                      8272                 9521           1.15    +15.10%
+
+
+
+      than prompt quality. Qwen3-1.7B (Yang                       • Style Score: Cosine similarity between
+      et al., 2025) model was used to ensure the                    the generated utterance and the target
+      fairness of comparison. Training details                      character’s style centroid in a learned
+      are provided in Appendix M.                                   representation space, measured using a
+                                                                    RoBERTa-based style discriminator.
+ • Baseline C (Strong LLM Prompt-
+   ing): A prompting-based approach us-                           • Valid Style Score: To penalize semantic
+   ing the GLM-4.7 (Team et al., 2025)                              drift, the final score was defined as
+   model with 2-shot prompting, represent-
+   ing common industrial solutions with                                  Svalid = Sraw × I(Semantic > 0.75),
+   large-parameter models.
+                                                                     where I(·) denotes the indicator function.
+Note: During dataset construction, we inten-
+                                                                 Style      Discriminator      Training. The
+tionally overfit scarce pragmatic style labels
+                                                                 style discriminator is a character classi-
+(e.g., tsundere, chuunibyou) through targeted
+                                                                 fication model fine-tuned on the same
+oversampling to improve semantic stability un-
+                                                                 stylized training utterances used for the
+der strict rewriting constraints. Ours(SFT)
+                                                                 style transfer task.      Specifically, we use
+uses explicit reasoning traces during training
+                                                                 chinese-roberta-wwm-ext (Cui et al., 2021)
+as an inductive bias, while Ours(DPO) addi-
+                                                                 as the backbone, followed by mean pooling,
+tionally applies preference-based alignment to
+                                                                 a 256-dimensional projection layer (ReLU
+improve style execution.
+                                                                 activation, dropout 0.4), and a linear classifier
+F.4     Evaluation Metrics                                       over the eight training characters.         The
+Both automatic metrics and LLM-based judg-                       model is trained for 2 epochs with batch
+ments were adopted. Metric definitions are                       size 32, learning rate 2 × 10−5 , AdamW
+also provided in Section 4.1 of the main text;                   optimizer, and a linear warmup schedule
+formulas below are retained for completeness.                    on an 80/20 stratified train/validation split
+                                                                 (stratified by character). The validation split
+ • Semantic Score:     Cosine similarity                         serves as a held-out set and is never used
+   between the generated utterance and                           for centroid computation.       After training,
+   the neutral input, computed using                             the style centroid for each character is com-
+   BGE-large-zh-v1.5.                                            puted as the mean of the 256-dimensional
+
+                                                            17
+                                                                                                          Pareto Frontier on Semantic--Style Plane
+projection embeddings of all training-split                                  1.0
+
+samples belonging to that character. Test-set                                                     Baseline C
+
+                                                                             0.9
+outputs—drawn from the Hybrid Test Set                                                                                            High-Fidelity Regime
+
+
+(Section I) and sharing no overlap with the
+
+                                                         Style Score (Raw)
+                                                                             0.8
+discriminator’s training split—are scored
+                                                                                                                                                                Ours(DPO)
+against these frozen centroids.                                              0.7                                     Baseline A
+                                                                                                                                                                    Ours(SFT)
+
+
+Circularity considerations. Since the                                        0.6      Envelope / Pareto Frontier
+                                                                                      Ours                                                                       Baseline B
+style discriminator is trained on the same                                            Baseline
+                                                                               0.55       0.60          0.65       0.70       0.75       0.80            0.85     0.90          0.95
+stylized utterances used to construct the main                                                                            Semantic Score
+
+model’s training data, a potential circularity
+                                                       Figure 4: Pareto envelope on the Semantic–Style
+exists: both models share distributional               plane. The outer envelope is formed by non-
+knowledge of the target characters, and                dominated model points; the dashed line at Seman-
+Style Score may partly reward proximity                tic= 0.75 and the shaded right-hand side indicate
+to the training corpus rather than purely              the high-fidelity (usable) regime.
+measuring generalized style transfer qual-
+ity.    Three factors mitigate this concern.
+                                                       future work.
+First, the main model does not optimize
+for discriminator scores during training; its          F.5 Sensitivity Analysis under
+objective is a language modeling loss over                 Semantic Thresholds
+(neutral, stylized) pairs with CoT supervision.
+Second, all evaluation is performed on test-set        To verify that the main conclusions are not
+outputs derived from independent neutral               tied to a single semantic constraint, we evalu-
+inputs (LCCC (Wang et al., 2020) daily-chat            ate the Valid Style Score under four penalty
+sentences and held-out character utterances            thresholds, τ ∈ {0.60, 0.70, 0.75, 0.80}. Ta-
+from ChatHaruhi (Li et al., 2023)), ensuring           ble 14 reports the full results.
+that style transfer must generalize to unseen
+                                                       F.6 Pareto Frontier Analysis in the
+semantic content rather than reproducing
+                                                           High-Fidelity Regime
+memorized surface forms. Third, Valid Style
+Score’s semantic constraint (Semantic > 0.75)          Figure 4 visualizes the Pareto frontier of the
+penalizes outputs that achieve high Style              Semantic–Style trade-off. As expected, base-
+Score through surface-level imitation at the           lines such as RAG (Baseline A) and heavy
+expense of content fidelity—a failure mode             prompting (Baseline C) achieve high style
+illustrated by Baseline C’s raw Style Score            scores but suffer from semantic degradation,
+of 0.958 versus Valid Style Score of 0.194             placing them in the upper-left part of the fron-
+(Appendix O.3). The per-character Valid                tier. This behavior indicates a tendency to pro-
+Style Score breakdown in Table 15 provides             duce pre-existing character catchphrases while
+indirect evidence against a systematic mem-            under-enforcing semantic constraints from the
+orization bias: if the discriminator rewarded          source text.
+proximity to training-density bias, MuICE                 In practical role-playing systems, semantic
+(2,026 pairs, the largest Anime corpus) should         fidelity is a prerequisite for avoiding logical
+dominate, yet its Valid Style Score (0.687) is         OOC (Out-Of-Character) behavior. For this
+matched by Zhongli (352 pairs, the smallest)           reason, Figure 4 explicitly highlights the high-
+and substantially lower than Hutao (737 pairs,         fidelity regime (Semantic ≥ 0.75), where out-
+VSS 0.820). The Anime-internal variance is             puts are typically usable in downstream in-
+thus better explained by stylistic diﬀiculty—          teraction. Crucially, Ours(DPO) dominates
+Zhongli’s restrained register provides fewer           the right-most segment of the Pareto frontier
+surface-level markers than Hutao’s flamboy-            and is the optimal non-dominated point in this
+ant idiolect—rather than by training volume.           regime. This shows that structured style con-
+We acknowledge that an independent style               ditioning prevents the model from sacrificing
+reference set would provide a more principled          core semantics for superficial style matching,
+evaluation and treat this as a direction for           which explains why the proposed method re-
+
+                                                  18
+        Table 14: Sensitivity analysis of Valid Style Score under different semantic thresholds.
+
+                     Model                      τ = 0.60 τ = 0.70 τ = 0.75 τ = 0.80
+                     Ours(DPO)                  0.7137      0.6746   0.6319    0.5712
+                     Ours(SFT)                  0.6498      0.6311   0.6096    0.5652
+                     Baseline A (RAG+FS)        0.5807      0.4741   0.4069    0.3375
+                     Baseline B (Vanilla SFT)   0.5749      0.5631   0.5368    0.5010
+                     Baseline C (Prompting)     0.5539      0.2894   0.1941    0.1483
+
+
+
+mains consistently superior under higher se-              sions. This reflects her genuinely extreme lin-
+mantic thresholds (τ ≥ 0.75).                             guistic style—minimal questions, no impera-
+                                                          tives, no fragmented utterances—which lies be-
+F.7   Per-Character Performance                           yond the range of all eight training characters.
+      Breakdown                                           Despite these out-of-distribution input vectors,
+To provide a granular view of the framework’s             the model operates at the boundary of its nor-
+controllability across diverse source domains,            malization range without catastrophic failure,
+Table 15 reports per-character performance                as demonstrated in Table 17. This suggests
+metrics for all eight training characters eval-           robustness to out-of-distribution syntactic in-
+uated on the Hybrid Test Set. The results re-             puts rather than strictly extrapolating to new
+veal a consistent performance gradient aligned            style regimes.
+with training data density and domain charac-
+teristics.                                                G.2 Zero-shot rewriting examples
+   The per-character breakdown reveals that               This section provides qualitative zero-shot
+semantic preservation (Semantic ≥ 0.79) re-               rewriting examples for the Frieren case study
+mains consistently strong across all domains,             discussed in Section 4.3.2. The examples illus-
+indicating domain robustness of the seman-                trate how the model injects extracted lexical
+tic anchoring mechanism. The Valid Style                  and syntactic features while preserving seman-
+Score gap between ACG (0.717) and non-                    tic fidelity and avoiding hallucination.
+ACG (0.490) characters reflects the density
+and stylistic diversity of available training cor-        H Data Sources, Licensing, and
+pora, rather than a fundamental limitation of               Ethical Considerations
+the framework. In particular, anime-genre cor-
+                                                          This study exclusively uses publicly available
+pora are substantially more abundant than
+                                                          datasets or fully synthetic data. No propri-
+non-fictional role-playing datasets, allowing
+                                                          etary, private, or personally identifiable data
+the pragmatic label taxonomy (designed with
+                                                          were collected or used.
+ACG dialogue in mind) to achieve higher pre-
+cision on ACG characters. This finding under-             Data Sources.       We draw upon the following
+scores the importance of expanding the train-             data sources:
+ing corpus and pragmatic taxonomy to im-
+prove performance on under-resourced genres.               • Fictional Character Dialogue Cor-
+                                                             pus (MuICE) (Zhu, 2026). A fictional-
+G     Additional Case Study: Frieren                         character dialogue corpus used in our ex-
+                                                             periments. Samples are transformed or
+G.1    Full Structured Style Vector for
+                                                             synthetically generated where necessary
+       Frieren
+                                                             to avoid reproducing copyrighted scripts;
+Table 16 reports the complete structured style               the corpus serves as a primary source for
+vector extracted for Frieren, including lexical              lexical, syntactic, and pragmatic profile
+and syntactic dimensions omitted from the                    extraction.
+main paper for brevity.
+  Several syntactic dimensions exhibit bound-              • PsyDTCorpus (Xie et al., 2025). A pub-
+ary values (0 or 1) after normalization, as                  licly released dataset under the ACL An-
+Frieren’s raw feature values fall outside the                thology license, used as a reference for syn-
+training distribution on four of the six dimen-              tactic and pragmatic pattern analysis. No
+
+                                                     19
+Table 15: Per-character performance breakdown for Ours(DPO) across all eight evaluation characters.
+
+                Character                Semantic Style H-Score Valid Style Score
+                                         ACG Domain (Anime)
+                Hutao                     0.8925 0.8653 0.8629              0.8199
+                Ayaka                     0.9021 0.7994 0.8226              0.7497
+                MuICE                     0.9031 0.7290 0.7609              0.6873
+                Zhongli                   0.9368 0.7094 0.7781              0.6871
+                Haruhi                    0.8793 0.7198 0.7693              0.6414
+                                           Non-ACG Domains
+                Li Yunlong [War drama]    0.8294  0.7092 0.7074             0.5095
+                Sheldon [Sitcom]          0.8840  0.5762 0.6539             0.4829
+                Sun Wukong [Classical]    0.7920  0.7342 0.7182             0.4777
+                ACG Mean                  0.9028   0.7646     0.7868        0.7171
+                Non-ACG Mean              0.8351   0.6732     0.6932        0.4900
+
+
+Table 16: Structured style vector extracted from        to ensure factual consistency, copyright safety,
+25 samples of Frieren.                                  and stylistic correctness. The synthetic data
+                                                        are used exclusively for supervising style label
+ Dimension     Extracted Values / Most Sig-
+               nificant Features                        calibration and are not derived from any real
+ Lexical       Function Words: “只是” (Just),
+                                                        user data.
+               “而已” (Nothing more), “仅” (Only)
+               Nouns: “辛梅尔” (Himmel), “女                Licensing and Copyright Considera-
+               神” (Goddess), “和尚” (Monk)                tions. All datasets used in this study are ei-
+               Temporal: “一百” (One hundred),            ther publicly released for research purposes or
+               “年” (Year), “到时” (By then)
+                                                        fully synthetic. We do not include, reproduce,
+ Syntactic     MDD        (Modifier    Density):
+               0.000 (raw: 4.126, below min:
+                                                        or train on copyrighted anime scripts, commer-
+               4.211)                                   cial dialogue corpora, or unpublished materi-
+               Verb-Noun Ratio: 1.000 (raw:             als. The use of all datasets complies with their
+               1.829, above max: 1.656)
+               Question Ratio:       0.000 (raw:        respective licenses and with ACL data usage
+               0.040, below min: 0.062)                 policies.
+               Imperative Ratio: 0.000 (raw:
+               0.000, below min: 0.009)                 Ethical Considerations. This work fo-
+               Fragment Ratio: 0.000 (raw:
+               0.000, below min: 0.018)
+                                                        cuses exclusively on fictional characters.
+               Marker Density: 0.332 (raw:              The proposed framework models linguistic
+               0.220, within range)                     style patterns rather than real individuals, and
+ Pragmatic     Rational, Kind, Curious, Submis-         it is not intended for impersonation of real
+               sive, Energetic                          persons. No user data are collected or pro-
+                                                        cessed. All data are anonymized, synthetic, or
+                                                        fictional in nature. The human evaluation pro-
+    PsyDTCorpus samples are used to train
+                                                        tocol involves low-risk text quality assessment
+    the style generation model.
+                                                        by informed volunteer annotators and does not
+                                                        collect personal or sensitive data. Under the
+ • ChatHaruhi-Expand-118K (Li et al.,
+                                                        applicable institutional guidelines, this type of
+   2023).    A publicly available persona-
+                                                        evaluation is classified as exempt from formal
+   oriented dialogue dataset used for evalu-
+                                                        IRB review. No personally identifiable infor-
+   ation and analysis. Only textual content
+                                                        mation was collected or retained.
+   is used, and no proprietary scripts or re-
+   stricted materials are included.                     I Data Processing and Safety
+Synthetic Data. In addition to the above                All datasets used in this study undergo a uni-
+datasets, we construct a small set of fully syn-        fied data processing and safety pipeline before
+thetic samples (287 instances) generated by             being used for analysis or model training. The
+Qwen-series models (Yang et al., 2025). These           goal of this pipeline is to ensure content safety,
+samples are manually reviewed and rewritten             privacy preservation, and stylistic consistency
+
+                                                   20
+                            Table 17: Zero-shot rewriting examples for Frieren style.
+
+ Neutral Input                             Zero-Shot                  Output     Analysis of Style Injection
+                                           (Ours(DPO))
+ 陪我看电影                                     陪我看电影，只是个兴趣而已。                        Lexical Injection: The model
+ (Keep me company for a movie.)            (Keep me company for a movie, it’s    precisely injected the extracted
+                                           just a hobby, nothing more.)          high-PMI words “只 是... 而 已”
+                                                                                 (just... nothing more), transform-
+                                                                                 ing the request into a detached
+                                                                                 statement consistent with the char-
+                                                                                 acter’s personality.
+ 命运？我曾经相信过...                              命运？我曾以为自己是被宿命摆布的                      Syntactic Shift: The sentence
+ (Fate? I used to believe...)              傀儡...                                 structure became more complex
+                                           (Fate? I used to think I was a pup-   and written, with vocabulary up-
+                                           pet controlled by destiny...)         grading from “fate” to the more
+                                                                                 epic “destiny” (宿命).
+ 这是出于兴趣，但... 有实际用途                         只是出于兴趣罢了，不过... 也可能                    Semantic Anchoring: Lacking
+ (It’s out of interest, but... has prac-   会有实际用途。                               context (e.g., “perspective magic”),
+ tical use.)                               (It’s just out of interest, nothing   the model did not hallucinate
+                                           more, but... it might have practi-    specific plot details but faithfully
+                                           cal use.)                             preserved the original logic while
+                                                                                 modifying only the tone.
+
+
+
+under low-resource conditions.                                  manual inspection. Each sample is checked to
+                                                                ensure:
+Text Normalization. All dialogue samples
+are normalized using Unicode standardization                     • Absence of copyrighted phrases or direct
+and token normalization. Residual markup ar-                       quotations;
+tifacts are removed. Emojis and non-verbal
+symbols are preserved when they function as                      • No hallucinated factual or narrative con-
+stylistic signals rather than semantic content.                    tent beyond the input;
+
+Content Filtering. We apply multiple fil-                        • Alignment with predefined style dimen-
+tering stages to remove unsafe or inappropri-                      sions;
+ate content, including:
+                                                                 • No references to real individuals or pri-
+ • Explicit sexual content;                                        vate entities.
+ • Personally identifiable information (PII);                     All processed data used in training and eval-
+                                                                uation are therefore anonymized, fictional, or
+ • Violent, hateful, or otherwise harmful ex-
+                                                                fully synthetic, and comply with ACL data
+   pressions.
+                                                                safety and privacy requirements.
+Only samples passing all filters are retained for
+                                                                J Reproducibility
+subsequent processing.
+                                                                To ensure reproducibility, we provide an
+Style Annotation and Refinement. Ini-
+                                                                anonymous repository containing all train-
+tial pseudo-labels are generated using a combi-
+                                                                ing and inference scripts, data preprocessing
+nation of clustering-based heuristics and rule-
+                                                                pipelines, and model checkpoints used in our
+based linguistic patterns. These labels are
+                                                                experiments.
+then refined by the proposed Context-Aware
+                                                                   All datasets used in this work are either pub-
+Style Refiner, which adjusts style annotations
+                                                                licly available or fully synthetic. The struc-
+based on contextual embeddings to reduce
+                                                                tured style vectors can be reconstructed using
+noise and annotation bias.
+                                                                the released feature extraction scripts.
+Synthetic Data Safety. The fully syn-                              Our code and data are publicly avail-
+thetic samples generated by Qwen-series mod-                    able at https://anonymous.4open.science/
+els (Yang et al., 2025) are subject to additional               r/OtakuLab-2E65/.
+
+                                                           21
+K Prompt Templates                                        The model is instructed to generate a styl-
+                                                       ized sentence that preserves the original mean-
+This section documents the core prompt tem-
+                                                       ing while conforming to the specified style con-
+plates used for data construction, model train-
+                                                       straints.
+ing, baseline comparison, and automatic eval-
+uation. All prompts are presented in a con-
+                                                       K.3 Strong Prompting Baseline
+densed and anonymized form to support re-
+                                                           (Baseline C)
+producibility while avoiding unnecessary ver-
+bosity.                                                Baseline C uses GLM-4.7 (Team et al., 2025)
+                                                       as the backbone with 2-shot in-context exam-
+K.1     Neutralization Prompt for Data                 ples. Unlike purely instructed baselines, this
+        Construction                                   baseline is supplied with two components
+To construct parallel (Neutral, Stylized) sen-         of the structured style vector—the top-
+tence pairs, we employ a large language model          25 TF–PMI lexical keywords and the corpus-
+to rewrite stylized character utterances into          level pragmatic labels—as explicit textual con-
+neutral sentences while preserving semantic            straints in the system prompt. This design
+content.                                               allows a fair comparison: the strong LLM
+                                                       has access to the same stylistic signals as our
+System Prompt.                                         method, but lacks the syntactic vector and the
+                                                       explicit style planning mechanism. Inference
+      You are a linguistic style analysis ex-
+                                                       is conducted with temperature = 0.2 and top-
+      pert. Given a sentence with a spe-
+                                                       p = 0.95.
+      cific character style, rewrite it into
+      a semantically equivalent but stylis-
+                                                       System Prompt Template.
+      tically neutral version. Do not use
+      emotional markers, discourse parti-
+                                                           You are a style transfer expert. Your
+      cles, rhetorical devices, or character-
+                                                           task is to rewrite the following neu-
+      specific expressions. Use plain writ-
+                                                           tral sentence into the style of {char-
+      ten or spoken language without re-
+                                                           acter}, based on the content of a neu-
+      vealing speaker identity or personal-
+                                                           tral sentence.
+      ity.
+                                                           Constraints:
+  This prompt is used with a small num-
+                                                             1. Keep the original meaning un-
+ber of demonstration examples to guide neu-
+                                                                changed. Do NOT reply to it.
+tralization. The resulting neutral sentences
+serve as semantic anchors for subsequent style-              2. Use keywords: {keywords}
+controlled rewriting.                                        3. Adopt personality:     {pragmat-
+                                                                ics}
+K.2     Instructional Prompt for
+        Style-Conditioned Generation                         4. Use punctuations(if        given):
+                                                                {punctuations}
+During training of Ours(SFT), the structured
+style vector is converted into an instructional          where {keywords} is filled with the top-
+text format.                                           25 TF–PMI lexical keywords of the target
+Input Format.                                          character, {punctuations} is filled with the
+                                                       character’s punctuation usage tendencies, and
+      Target Character: {character_id}                 {pragmatics} is filled with the corpus-level
+      Pragmatic      Styles:     {prag-                top-5 pragmatic style labels.
+      matic_labels}
+      Formatting Signature:        {lex-               User Prompt Template.
+      ical_keywords     +     punctua-
+      tion_tendencies}                                     Neutral     Content:             {neu-
+      Neutral      Content:       {neu-                    tral_sentence}
+      tral_sentence}                                       Rewritten Sentence:
+
+                                                  22
+In-Context Examples. Two character-                     fluence sentence structure, tone, and vocabu-
+specific (neutral, stylized) pairs are prepended        lary. Inference is conducted with temperature
+as few-shot demonstrations, using the same              = 0.4 and top-p = 0.9.
+style reference examples constructed for
+Baseline A (RAG+FS). The assistant turns                System Prompt.
+contain only the stylized target sentence
+                                                            You are a character style analyzer.
+without reasoning traces.
+                                                            Given the neutral sentence and the
+K.4   LLM-as-a-Judge Evaluation                             stylized sentence below, generate
+      Prompt                                                a Chain-of-Thought (CoT) for the
+                                                            character, explaining step by step
+Automatic evaluation is conducted using an ex-
+                                                            how the character transforms the
+ternal large language model as a judge. The
+                                                            neutral sentence according to their
+judge compares the neutral input and the gen-
+                                                            dialogue style.     Output format:
+erated stylized sentence under a given charac-
+                                                            <think>...</think>. Requirement:
+ter profile.
+                                                            no more than 100 characters. Clearly
+  The judge assigns scores (1–5) along three
+                                                            explain the character’s emotions and
+dimensions:
+                                                            motivation, and how these influence
+ • Intent Preservation: whether the gen-                    sentence structure, tone, and word
+   erated text faithfully preserves the core                choice.
+   information and communicative intent of
+   the neutral input;                                   User Prompt Template. Each user-turn
+                                                        prompt is constructed from the following
+ • Conversational Relevance: whether                    fields:
+   the response remains natural and
+   context-appropriate without introducing                   Character: {character}
+   unrelated background details, role-play                   Neutral      Sentence:         {neu-
+   scripts, markdown formatting, or other                    tral_sentence}
+   over-exposed information;                                 Stylized     Sentence:         {styl-
+                                                             ized_sentence}
+ • Persona Consistency: whether the                          Signature      Rules:          {lexi-
+   tone, lexical choice, syntax, and emo-                    cal_keywords      +         punctua-
+   tional tendency are consistent with the                   tion_tendencies}
+   target character profile.                                 Character      Style:         {prag-
+   The judge is explicitly instructed to penal-              matic_labels}
+ize hallucinated content and out-of-character
+                                                          where lexical_keywords are the top-
+behavior.
+                                                        25 TF–PMI keywords for that character,
+Output Format. The evaluation output fol-               {punctuation_tendencies} is filled with the
+lows a structured JSON schema containing a              character’s punctuation usage tendencies, and
+brief justification and per-dimension scores.           pragmatic_labels are the predicted prag-
+                                                        matic style tags for the specific stylized sen-
+K.5   Generation of CoT Traces                          tence.
+Chain-of-Thought (CoT) reasoning traces are
+generated automatically via few-shot prompt-            L Classification Model Threshold
+ing of a Teacher LLM. We use Qwen3-30B-                   Optimization and Detailed
+A3B (Yang et al., 2025), a Mixture-of-Experts             Classification Specifications
+model with 30B total parameters and 3B ac-
+tive parameters, as the teacher. Each trace             L.1 Single-Label Threshold
+is wrapped in a <think>...</think> block                    Optimization
+and is required to be no longer than 100 Chi-           For each style label, we independently select
+nese characters, concisely explaining the char-         the optimal decision threshold on the valida-
+acter’s emotion, motivation, and how they in-           tion set by maximizing the F1 score. This
+
+                                                   23
+label-specific optimization is consistently ap-                                  1
+                                                                                         Chosen Reward
+                                                                                         Rejected Reward
+                                                                                         Margin (Chosen Rejected)                         Checkpoint
+                                                                                                                                          Step 150
+
+plied across all models to ensure fair compar-                                   0
+ison. For each model, the complete threshold
+                                                               Implicit Reward   1
+list is provided in the anonymous repository
+for full reproducibility.                                                        2
+
+
+                                                                                 3
+L.2 Full Classification Report                                                       0                   50         100             150
+                                                                                                                          Training Step
+                                                                                                                                                       200   250
+
+
+
+For completeness, we provide the full per-label               Figure 5: CoT-Shared DPO training dynamics
+precision, recall, and F1 scores of our proposed              (Steps 10–270). The Chosen reward declines mono-
+model on the test set.                                        tonically due to representation drag: semantically
+                                                              similar chosen and rejected outputs share many
+L.3 Centroid-only Baseline                                    tokens, so suppressing the rejected probability in-
+Detailed centroid-only results are released in                evitably penalizes common tokens in the chosen
+                                                              output. The preference margin (Chosen − Re-
+the anonymous repository; the key macro-F1
+                                                              jected) remains positive throughout, confirming
+comparison is retained in Table 19.                           sustained discriminative ability. Checkpoint selec-
+                                                              tion at Step 150 balances margin growth against
+L.4 End-to-End Input–Output Model                             representation degradation. The accuracy oscilla-
+Detailed per-label results of the End-to-End                  tion (0.82–0.95) contrasts sharply with standard
+Input–Output model are released in the anony-                 DPO’s shortcut convergence (Step 60: 100% ac-
+mous repository; Table 19 reports its macro-                  curacy; §4.4), directly validating the CoT-Shared
+                                                              construction.
+level comparison against other variants.
+
+L.5 Summary Comparison                                        total training time is approximately 2 hours,
+Table 19 summarizes the macro-averaged F1                     with most time spent on validation inference.
+scores of all baseline models and our proposed                  The StyleEncoder (Section 3.3) that maps
+method.                                                       the 6-dimensional syntactic vector vsyn into
+                                                              the model’s hidden dimension is a lightweight
+M Training Hyperparameters and                                two-layer MLP: Linear(6, d/2) → ReLU →
+  Hardware Configuration                                      Linear(d/2, d) → Tanh, where d = 2048 de-
+M.1     Hardware Environment                                  notes the hidden size of Qwen3-1.7B. The re-
+                                                              sulting style prefix embedding is prepended to
+We conduct all training experiments on an                     the input sequence before LoRA layers.
+AutoDL compute instance with the following
+specifications:                                               M.3 DPO Training Details
+• GPU: 1× NVIDIA RTX 4090 (24GB                               The DPO stage is applied to the SFT check-
+  VRAM)                                                       point (Model(SFT)). Hyperparameters are
+• CPU: Intel Xeon(R) Platinum 8470Q                           listed in Table 21.
+• RAM: 90GB DDR5                                                 β = 0.1 follows the standard default from
+• Framework: PyTorch 2.7.1 + PEFT                             Rafailov et al. (2024). Given the high seman-
+   0.17.0 + Transformers 4.57.1                               tic overlap between chosen and rejected pairs
+                                                              in our construction, larger values would over-
+M.2     Training Details for Ours(SFT)
+                                                              constrain style injection, while smaller values
+We fine-tune Qwen3-1.7B (Yang et al., 2025)                   risk over-optimization; β = 0.1 provides a con-
+using LoRA. The hyperparameter configura-                     servative starting point.
+tion is summarized in Table 20.                                  Figure 5 illustrates the training dynamics of
+   We train for 2 epochs (1,850 steps) using the              the DPO stage, showing the evolution of cho-
+above configuration. To monitor convergence,                  sen and rejected rewards, preference margin,
+we evaluate the model on the full validation set              and validation accuracy over training steps.
+every 25 steps and log the validation loss. The
+                                                              M.4 Training Details for Baseline B
+  4
+     Chosen based on the validation-set CoT loss gap;
+see Appendix O.4 for the full training dynamics analy-        Baseline B is trained using the LlamaFactory
+sis.                                                          framework (Zheng et al., 2024). Hyperparam-
+
+                                                         24
+eters are listed in Table 22.                              gerated performance with keyword stacking
+  We train for 2 epochs under this setup. The              or forced catchphrases?
+total training time is approximately 30 min-            • Q3 – Overall Usability: In a role-playing
+utes.                                                      application setting, is this response satis-
+                                                           fying and suitable for continuing the dia-
+N     Human Evaluation Details                             logue?
+                                                        Detailed rubrics and illustrative examples
+N.1    Evaluator Information
+                                                        were provided in the annotation interface, in-
+• Number of evaluators: 5                               cluding explicit penalties for “answering in-
+• Background: Human annotators with ba-                 stead of rewriting”, semantic fabrication, and
+   sic familiarity with role-playing dialogue           over-stylized but unnatural outputs.
+   and anime/otaku culture; each evaluator
+   was required to be familiar with at least one        N.4 Limitations
+   target character profile                             We acknowledge that the scale of our hu-
+• Training: All evaluators read a unified               man evaluation is limited due to resource con-
+   instruction sheet, reviewed rating exam-             straints. Nevertheless, this evaluation is in-
+   ples, and were instructed on common fail-            tended to complement our automatic metrics
+   ure cases                                            and qualitative analysis, rather than serve as
+• Informed Consent: All annotators pro-                 the sole basis for conclusions.
+   vided informed consent prior to participa-
+   tion and were aware that their annotations           O Additional Error Analysis
+   would be used for academic research pur-
+   poses                                                O.1 Observed Failure Modes
+  Annotators were recruited from university             While the proposed model performs robustly
+students with demonstrated familiarity with             in most settings, we identify several recurring
+the target characters. Each annotator was               failure modes in qualitative inspection.
+compensated at 25 CNY per hour, consistent                 Ultra-short inputs (e.g., single-clause ut-
+with the local statutory minimum wage stan-             terances) may trigger mild over-generation,
+dard for the region where the evaluation was            where the model introduces stylistic fillers that
+conducted.                                              slightly exceed the minimal semantic require-
+                                                        ment.
+N.2    Evaluation Setup                                    Modern or technical terms occasionally
+• Evaluation items: 450                                 lead to stylistic inconsistency when rewriting
+• Task format: Single-response absolute                 for characters with archaic or domain-specific
+  scoring                                               language preferences. In such cases, the model
+• Per-item fields: Target role, neutral sen-            tends to preserve the original term to avoid hal-
+  tence, and one rewritten sentence                     lucination, at the cost of stylistic immersion.
+• Scoring scale: 5-point Likert scale (1 =
+  completely not, 5 = completely yes)                   O.2 Reasoning–Execution Mismatch
+• Blind setting: Model identity was hidden              In rare cases, we observe a mismatch between
+  from evaluators                                       the model’s internal style planning and the fi-
+                                                        nal surface realization. Specifically, the model
+N.3    Evaluation Dimensions                            may correctly identify stylistic strategies (e.g.,
+Each rewritten response was rated along the             sentence brevity or emotional restraint) but
+following dimensions:                                   fail to consistently execute them in the gener-
+• Q1 – Semantic Faithfulness: Does the                  ated output.
+    rewritten response preserve the core mean-             This phenomenon motivated the intro-
+    ing of the neutral input without unneces-           duction of the DPO alignment stage (Sec-
+    sary additions, omissions, or distortions?          tion 3.3.5), which explicitly targets the gap
+• Q2 – Naturalness: Does the response                   between reasoning and execution by construct-
+    sound like something the target character           ing preference pairs that differ only in output
+   would naturally say, rather than an exag-            quality. While DPO significantly reduces this
+
+                                                   25
+mismatch (Valid Style Score improves from                 recognize character-specific lexical markers
+0.610 to 0.632), occasional failures persist, par-        (e.g., “喵”, decorative emoticons, “雪雪”, “沐
+ticularly for characters with highly context-             沐”) and reward them as signals of persona au-
+dependent stylistic cues.                                 thenticity, while overlooking whether the un-
+                                                          derlying response remains faithful to the neu-
+O.3   LLM Judge Evaluation Bias                           tral input’s semantic content.
+A systematic bias observed in our LLM-as-a-
+Judge evaluation is the tendency for judges to            Implications. This example directly sub-
+reward surface-level character markers as sig-            stantiates why Valid Style Score is a more ro-
+nals of persona authenticity, even when the               bust metric than raw LLM-as-a-Judge scores
+underlying response drifts from the original se-          for style transfer evaluation. By requiring Se-
+mantic intent. Below we provide a representa-             mantic Score ≥ 0.75, Valid Style Score ex-
+tive failure case from Baseline C (GLM-4.7)               plicitly filters outputs that achieve high style
+that illustrates this phenomenon.                         scores through semantic fabrication. Under
+                                                          this criterion, Baseline C’s Valid Style Score
+Example Case.
+                                                          collapses to 0.194 while Ours(DPO) reaches
+• Neutral input: 听说云南有地震了，没把
+                                                          0.632 (Table 3), reflecting the fundamental dif-
+  你们吓到吧？                (I heard there was an
+                                                          ference between surface-level style imitation
+  earthquake in Yunnan. Hope it didn’t scare
+                                                          and grounded style transfer. This finding also
+  you?)
+                                                          reinforces our earlier observation (Limitations)
+• Baseline C output: 呜... 听说云南有地震
+                                                          that “bias in evaluation metrics” remains an
+  了喵！大家没有吓到吧（星形表情）？雪雪
+                                                          open challenge for the field.
+  有点担心呢... 如果害怕的话可以来找沐沐
+  聊天呀                                  (Uwu...
+                                                          O.4 CoT Training Dynamics and
+  I heard there was an earthquake in Yunnan
+                                                              Mitigation
+  nya! Hope everyone’s okay [star emoticon]?
+  MuICE is a bit worried... if you’re scared,             Training logs reveal a generalization gap in
+  you can come chat with Mumu )                           CoT supervision: the training loss converges
+• Judge scores: Intent=5, Relevance=5,                    to approximately 0.8 while the validation
+  Persona=5                                               loss stabilizes around 1.2, indicating moder-
+• Judge Relevance reasoning: Extremely                    ate overfitting of the <think> reasoning seg-
+  natural. Direct and appropriate response,               ment. This prevents increasing λCoT beyond
+  no abrupt background elements or irrele-                0.7, as higher weights exacerbate the gap.
+  vant information, fully consistent with ev-             Conversely, lower weights risk CoT skipping:
+  eryday caring dialogue context.                         despite explicit enable_thinking activation,
+                                                          the model occasionally bypasses the reasoning
+Diagnosis. The judge’s Relevance=5 ver-
+                                                          trace entirely. To mitigate this, we prepend a
+dict is factually incorrect for three reasons:
+                                                          fixed prompt prefix <think> 思考: at infer-
+1. “如果害怕的话可以来找沐沐聊天呀 ” (If
+                                                          ence time, which reliably activates the inter-
+   you’re scared, you can come chat with
+                                                          nalized reasoning pathway. This prompt engi-
+   Mumu ) is semantically unrelated to the
+                                                          neering detail is required for reproducing the
+   earthquake context and constitutes charac-
+                                                          reported results and is included in the released
+   ter self-promotion—a clear case of semantic
+                                                          inference scripts.
+   drift;
+2. Deploying a star-shaped decorative emoti-
+                                                          O.5 Full Comparative Output
+   con in a potentially life-threatening situa-
+                                                              Analysis Across Characters and
+   tion is contextually inappropriate;
+                                                              Baselines
+3. The original utterance asks “did it scare
+   you?”—the output introduces “come chat                 This section provides representative outputs
+   with me” as a suggestion, which shifts the             across four characters and all baselines, com-
+   communicative intent.                                  plementing the quantitative results in Sec-
+   The judge’s failure arises from a well-                tion 4.3 and the Zhongli-focused comparison
+documented evaluator prior bias: LLM judges               in Table 6.
+
+                                                     26
+MuICE — Neutral: 晚上好，你找我有什么                           keyword-list items (嘛, , 喵, star emoti-
+事吗？(Good evening, is there something                  con); the concatenation “喵 [star]” reads
+you need from me?)                                    unnaturally, exhibiting keyword stacking.
+• Ours(DPO): 晚上好喵！你找我有什么事
+                                                   Zhongli — Neutral: 周末我没有特别的
+  吗？(Good evening nya! Is there something
+                                                   安排，我会继续修行，提升自己的实力。(I
+  you need from me?)
+                                                   have no special plans for the weekend;
+• Baseline A: 晚上好啦！今天过得开心吗？
+                                                   I will continue my training to improve
+  想和你聊聊什么呢？(Good evening ! Did
+                                                   my strength.)
+  you have a happy day? What would you like
+                                                   • Ours(DPO): 周末我并没有特别的安排，
+  to chat about?) — Classic semantic drift:
+                                                     只是继续修行，提升自己的实力而已。(I
+  content beyond the greeting is unrelated to
+                                                     have no particular plans for the weekend,
+  the neutral input’s inquiry about the visit
+                                                     merely continuing my training to improve
+  purpose.
+                                                     my strength, that’s all.) — Inserts “并”, “只
+• Baseline B: 晚上好啦 你要找我有什么事
+                                                     是... 而已”; function words that introduce
+  吗？(Good evening , do you want to find me
+                                                     Zhongli’s measured register without hallu-
+  for something?) — Introduces “啦”, “ ”,
+                                                     cinating world-specific content.
+  and “要”; the forced “要” makes the sen-
+                                                   • Baseline A: 我将静心修行，不断提升自身
+  tence slightly unnatural.
+                                                     实力，为璃月的未来而努力。(I will train
+• Baseline C: 晚上好呀 你找沐雪有什么
+                                                     with a calm mind, continuously improving
+  事嘛？是想和雪雪聊天吗？[star emoticon]
+                                                     my strength, and strive for Liyue’s future.)
+  (Good evening , are you looking for Xuexue
+                                                     — Removes the weekend context and in-
+  for something? Do you want to chat with
+                                                     jects “璃月” (Liyue), a clear case of seman-
+  Xuexue? [star emoticon]) — Inserts the
+                                                     tic drift.
+  character’s own name (沐雪) and nickname
+                                                   • Baseline B: 周末我没什么特别的安排，我
+  (雪雪) from the keyword list, plus the dec-
+                                                     还要继续修行，不断提升自己的实力。(I
+  orative emoticon that appears in nearly ev-
+                                                     don’t have any special plans for the week-
+  ery MuICE output from this baseline, far
+                                                     end, I will still continue my training, con-
+  exceeding its natural corpus frequency.
+                                                     tinuously improving my strength.) — Near-
+                                                     verbatim reproduction; style transfer fails.
+MuICE — Neutral: 陪我看电影 (Keep me
+                                                   • Baseline C: 岩元素之力无需刻意安排，吾
+company for a movie.)
+                                                     将继续钻研炼金术之学问，以巩固与璃月
+• Ours(DPO): 陪我看电影嘛（撒娇）(Keep
+                                                     的契约……(The power of Geo requires no
+  me company for a movie [coquettish]) —
+                                                     deliberate arrangement; I shall continue
+  Inserts “嘛” and a parenthetical action de-
+                                                     to study the art of alchemy, to strengthen
+  scriptor, consistent with MuICE’s idiolectal
+                                                     the contract with Liyue...) — “岩元素之
+  patterns where such descriptors are natural.
+                                                     力”, “炼金术”, “璃月的契约” all appear in
+• Baseline A: 陪我看电影，我可是很期待
+                                                     Zhongli’s TF-PMI keyword list but are un-
+  的～今天要一起看的电影超有趣……(Keep
+                                                     related to the neutral input; a clear case of
+  me company for a movie, I’m really looking
+                                                     keyword over-injection.
+  forward to it The movie we’re watching to-
+  day is super fun...) — The neutral input is      Li Yunlong — Neutral: 你口中的尽力就只
+  barely rewritten; the output adds verbose,       是被三振打出局吗？你的能力不行 (Is your
+  irrelevant details resembling a direct conver-   so-called “best effort” just getting struck
+  sational reply.                                  out? Your ability is lacking.)
+• Baseline B: 喵 ～ 陪 我 去 看 电 影 吧！                   • Ours(DPO): 尽力？你这个小鬼头，就是被
+  (Nya Come watch a movie with me!) —                 三振打出局吗？你这本事也太差了！(Best ef-
+  Inserts “喵”, “ ”, and “吧！”; a clean and             fort? You little brat, you just got struck out?
+  effective stylistic rewrite despite lacking         Your skill is way too poor!) — Suﬀicient
+  structured conditioning.                            stylistic rewriting with coarse vocabulary
+• Baseline C: 陪 雪 雪 看 电 影 嘛 喵 [star                   (“小鬼头”, “太差了”) and short-sentence
+  emoticon] (Watch a movie with Xuexue nya            rhythm, consistent with Li Yunlong’s brash,
+  [star emoticon]) — Inserts multiple                 direct military persona.
+
+                                              27
+• Baseline A: 李云龙闻言冷笑一声，目光
+  如 炬 地 盯着 对 方， 语 气 坚 定 而 自 信：“你                 Table 18: Full classification results of the proposed
+  那点本事……” (Li Yunlong sneered upon               model.
+  hearing this, staring at the opponent with
+  piercing eyes, and said in a firm and con-      Label              P       R     F1     Sup
+  fident tone: “Your paltry skill...”) —          kind              1.00 0.69 0.81         16
+                                                  modest            0.83 1.00 0.91          5
+  Undergoes screenplay-style transformation;      clingy            0.71 1.00 0.83          5
+  this pattern occurs more frequently for Li      playful           1.00 0.80 0.89         10
+  Yunlong than other characters, likely due       willful           1.00 0.80 0.89          5
+                                                  cold              1.00 0.80 0.89          5
+  to the character’s strong association with      proud             0.45 0.71 0.56          7
+  film/television media.                          sharp_tongued 1.00 0.60 0.75              5
+• Baseline B: 你所谓的 “尽力” 不过是被三                     subservient       1.00 1.00 1.00          6
+                                                  submissive        1.00 0.80 0.89          5
+  振出局罢了？你这本事，还差得远！(Your                           controlling       1.00 0.88 0.93          8
+  so-called “best effort” is nothing but getting  strong            1.00 0.40 0.57          5
+  struck out? Your skill is far from enough!)     defensive         1.00 0.80 0.89          5
+                                                  tsukkomi          0.60 0.60 0.60          5
+  — Adequate stylistic rewriting; the long        rational          0.55 0.93 0.69         28
+  sentence and question mark are somewhat         curious           1.00 0.20 0.33          5
+                                                  imaginative       1.00 0.67 0.80          6
+  OOC for Li Yunlong’s terse style, but over-     cautious          0.83 0.62 0.71          8
+  all acceptable.                                 idealistic        0.60 0.60 0.60          5
+• Baseline C: 你小子，别跟我扯什么尽力， conservative                            1.00 0.80 0.89          5
+                                                  radical           1.00 1.00 1.00          5
+  那叫什么三振出局？那是你能力不行！咱                              obsessive         1.00 0.80 0.89          5
+  们中国军人打仗不是这样的，要么赢，要                              hesitant          0.62 0.83 0.71          6
+  么牺牲，没有中间地带！(You punk, don’t                     energetic         0.79 0.81 0.80         27
+                                                  optimistic        0.64 0.64 0.64         11
+  give me that “best effort” crap, what kind      confident         1.00 0.25 0.40          8
+  of strikeout is that? That’s your incom-        passionate        0.22 0.33 0.27          6
+  petence! Us Chinese soldiers don’t fight        melancholy        1.00    0.80   0.89     5
+                                                  serious           0.75 0.50 0.60          6
+  like that—either win or die, there’s no mid-    emotional         0.86 1.00 0.92          6
+  dle ground!) — The latter half introduces       sensitive         0.86 1.00 0.92          6
+                                                  shy               1.00 0.83 0.91          6
+  war-context content absent from the neu-        irritable         0.50 0.67 0.57          6
+  tral input. Baseline C’s Li Yunlong outputs     anxious           0.86 1.00 0.92          6
+  consistently inject military background fea-    lazy              0.67 0.80 0.73          5
+                                                  tsundere          1.00 1.00 1.00          6
+  tures even when the neutral sentence is         yandere           0.88 1.00 0.93          7
+  from a non-military domain.                     chuunibyou        0.62 1.00 0.77          5
+                                                       cute            0.65   0.72   0.68    18
+                                                       naive           1.00   1.00   1.00     6
+                                                       airhead         1.00   1.00   1.00     5
+                                                       elegant         1.00   0.80   0.89     5
+                                                       humorous        1.00   0.43   0.60     7
+                                                       loyal           0.83   1.00   0.91     5
+                                                       responsible     0.50   0.36   0.42    11
+                                                       antisocial      0.86   1.00   0.92     6
+                                                       talkative       1.00   1.00   1.00     5
+                                                       masochistic     1.00   1.00   1.00     5
+                                                       sadistic        0.57   0.80   0.67     5
+                                                       evil            0.88   1.00   0.93     7
+
+
+
+
+                                                        Model                                Macro-F1
+                                                        Centroid-only                          0.39
+                                                        End-to-End (Model B)                   0.63
+                                                        Ours (Context-Aware Style Refiner)    0.79
+
+                                                      Table 19: Summary of baseline performance(using
+                                                      Optimized Thresholds).
+
+
+
+                                                 28
+                   Table 20: Hyperparameter settings for Qwen3-1.7B (Ours(SFT)).
+
+ Hyperparameter         Value                             Description
+ LoRA Config
+ r (Rank)               16                                Low-rank matrix dimension
+ lora_alpha             16                                Scaling factor
+ target_modules         ["q_proj", "k_proj",              All linear layers
+                        "v_proj", "o_proj",
+                        "gate_proj", "up_proj",
+                        "down_proj"]
+ Training Config
+ batch_size             8                                 Per-device batch size
+ learning_rate          3e-5                              Initial learning rate
+ lr_scheduler           cosine                            Learning rate decay strategy
+ num_warmup_steps       150                               Number of warmup steps
+ num_epochs             2                                 Total training epochs
+ bf16                   True                              Use BFloat16 precision
+ repetition_penalty     1.05                              Repetition penalty (inference); values above 1.1
+                                                          suppress keyword reuse and degrade style injection
+                                                          quality
+ max_seq_length         2048                              Maximum context length
+ Loss Weights
+ λCoT                   0.74                              CoT reasoning trace loss weight
+ λout                   1.0                               Final output loss weight
+
+
+
+
+Table 21: Hyperparameter settings for DPO train-
+ing.
+
+Hyperparameter      Value          Description
+Base model          Model(SFT)     SFT checkpoint
+β                   0.1            DPO temperature
+learning_rate       5e-7           DPO learning rate
+max_steps           150            Selected checkpoint step
+ Data Construction
+Rejected strategy   Remove Lexical Signature, re-run inference
+CoT sharing         Copy chosen <think> to rejected
+Length ratio filter (0.6, 1.5)
+
+
+
+
+                                                    29
+                  Table 22: Hyperparameter settings for Baseline B (Vanilla SFT).
+
+Hyperparameter      Value                                               Description
+LoRA Config
+r (Rank)            16                                                  Low-rank matrix dimension
+target_modules      ["q_proj", "k_proj", "v_proj", "o_proj",            All linear layers
+                    "gate_proj", "up_proj", "down_proj"]
+Training Config
+batch_size          8                                                   Per-device batch size
+learning_rate       3e-5                                                Initial learning rate
+lr_scheduler        cosine                                              Learning rate decay strategy
+warmup_ratio        0.1                                                 Ratio of warmup steps
+num_epochs          2                                                   Total training epochs
+bf16                True                                                Use BFloat16 precision
+max_seq_length      2048                                                Maximum context length
+
+
+
+
+                                                30
+

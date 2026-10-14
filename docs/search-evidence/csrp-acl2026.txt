@@ -1,0 +1,1169 @@
+            CSRP: Chain-of-Thought Reasoning for Chinese Text Correction via
+                Reinforcement Learning with Efficiency-Aware Rewards
+
+                                  Wei Tian1 , Yuhao Zhou1 , Man Lan1,2 *
+              1
+                School of Computer Science and Technology, East China Normal University
+        2
+          Shanghai Institute of Artificial Intelligence for Education, East China Normal University
+                   {tianwei, yhzhou}@stu.ecnu.edu.cn, mlan@cs.ecnu.edu.cn
+
+
+
+                               Abstract                                        LLM
+                                                                                                 I       ate an           pingguo today
+                                                                                Input    我   今           天                吃        了      一   个      平        果
+
+            Large Language Model (LLM) based Chinese                            Prompt   今   天           我
+                                                                                                 Today I ate an apple .
+                                                                                                                           吃       了      一   个       苹       果     。
+                                                                                                                                                  Incorrect Word Order
+
+            Grammatical Error Correction (CGEC) sys-                           LLM SFT
+                                                                                                 I       ate        an pingguo today
+            tems face two critical challenges: general-                         Input    我   今           天              吃       了         一   个      平        果
+
+
+            purpose models lack specialized linguistic pri-                     SFT      今   天
+                                                                                                 Today
+                                                                                                         我
+                                                                                                                I    ate
+                                                                                                                           吃
+
+                                                                                                                            an
+                                                                                                                                   了
+
+                                                                                                                                 apple
+                                                                                                                                          一   个       苹       果
+
+                                                                                                                                                  Suboptimal Correction
+            ors for subtle grammatical distinctions, and Su-                  LLM CSRP
+
+            pervised Fine-Tuning (SFT) with Maximum                             Input    我   今
+                                                                                                 I       ate an
+                                                                                                         天
+                                                                                                                          pingguo today
+                                                                                                                          吃       了       一   个      平        果
+
+            Likelihood Estimation fails to optimize for                        CSRP      我   今           天                 吃      了       一   个      苹        果
+
+
+            precision-focused metrics, leading to system-                                            I    ate        an    apple today
+
+
+            atic over-correction. We propose CSRP, a
+            three-stage framework that progressively builds          Figure 1: Supervised Fine-Tuning performance plateau.
+            correction capability through Continual Pre-
+            training (CPT) on 5.9M balanced samples
+            to internalize domain knowledge, Chain-of-               However, despite the potential demonstrated by
+            Thought SFT with explicit error reasoning for            Large Language Models (LLMs) in Chinese GEC
+            diagnostic transparency, and Group Relative              (CGEC) through their generative capabilities, the
+            Policy Optimization with a novel Efficiency-             prevailing paradigm based on Supervised Fine-
+            Aware Reward that explicitly penalizes unnec-
+                                                                     Tuning (SFT) has encountered a significant perfor-
+            essary edits. On the NACGEC benchmark,
+            CSRP achieves state-of-the-art performance
+                                                                     mance plateau, as shown in Figure 1. Mainstream
+            with 50.99 F0.5 and 57.17 precision, substan-            models consistently stagnate within an F0.5 score
+            tially outperforming previous best results while         range of 45-46 on authoritative benchmarks(Tian
+            effectively mitigating the over-correction bias          et al., 2025).
+            inherent in MLE-trained models. Our method                  Our investigation reveals that this limitation
+            also advances CSCD spelling correction to                stems from two fundamental conflicts in the current
+            59.61 F1, surpassing GPT-4 by 5.20 points.               training paradigm:
+            Comprehensive ablation studies demonstrate
+            that the RL alignment stage contributes a 8%                  • Knowledge Sparsity of Linguistic Priors:
+            relative gain over the SFT baseline, and that                   General-purpose LLMs, primarily driven by
+            this gain is orthogonal to the contribution of                  normative pre-training corpora, lack sensitiv-
+            large-scale CPT, validating that explicit opti-                 ity to the specific “non-normative” error distri-
+            mization for edit efficiency is essential for high-
+            quality grammatical error correction. Our code
+                                                                            butions of learners, such as homophone mis-
+            is available at https://github.com/TW-NLP/                      usage and function word redundancies. With-
+            ChineseErrorCorrector.                                          out strong underlying grammatical constraints,
+                                                                            models struggle to strike a precise balance be-
+    1       Introduction                                                    tween fluency and grammatical correctness.
+    The essence of Grammatical Error Correction                           • Over-correction Bias in Generation: The
+    (GEC) lies in repairing linguistic deviations while                     Maximum Likelihood Estimation (MLE) ob-
+    strictly preserving the semantic fidelity of the orig-                  jective used in SFT encourages models to
+    inal text. An ideal GEC system should exhibit                           shift input sentences toward high-probability
+    high faithfulness, adhering to the principle of min-                    regions of their internal distribution. Con-
+    imal editing by intervening only when necessary.                        sequently, models tend to perform unneces-
+        *    Corresponding author.                                          sary paraphrasing instead of precise correction
+                                                                  37349
+Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages 37349–37365
+                                 July 2-7, 2026 ©2026 Association for Computational Linguistics
+      when encountering correct or slightly deviant      tangled representations to mitigate phonetic-glyph
+      sentences. This behavior results in a high         confusion, including PLOME (Liu et al., 2021),
+      false-positive rate, which contradicts the core    DORM-CSC (Liang et al., 2023), and PTCSpell
+      objective of minimal editing.                      (Wei et al., 2023).
+                                                            In the era of Large Language Models (LLMs),
+   To address these challenges, as shown in Fig-
+                                                         the paradigm has shifted toward sequence-to-
+ure 2, we propose the CSRP (CPT-SFT-RL)
+                                                         sequence rephrasing. ReLM(Liu et al., 2024)
+framework, a systematic pipeline designed to build
+                                                         re-conceptualized CSC as a language modeling
+a reliable correction system through knowledge in-
+                                                         task, while C-LLM (Li et al., 2024) explored
+ternalization, rationale explicitization, and policy
+                                                         character-by-character checking. For Chinese
+alignment:
+                                                         Grammatical Error Correction (CGEC), architec-
+    • Phase I: Balanced Continued Pre-training           tures have evolved from sequence-to-action models
+      (CPT). We perform large-scale CPT on 5.9M          and syntax-enhanced frameworks like SynGEC
+      samples using an 8:2 mixture ratio of general      (Zhang et al., 2022) to massive generative mod-
+      to correction-specific data. This stage inter-     els such as ChineseErrorCorrector3 (Tian et al.,
+      nalizes fine-grained Chinese grammatical con-      2025), which currently represents the state-of-the-
+      straints into the parameter space, mitigating      art (SOTA).
+      knowledge sparsity.
+                                                         2.2   Knowledge Acquisition and Domain
+    • Phase II: Rationale-Augmented SFT. We                    Adaptation
+      deviate from the traditional black-box map-        Effective CGEC requires capturing complex error
+      ping by distilling reasoning paths (Rationales)    distributions across diverse domains. Benchmarks
+      from high-performance teacher models. This         such as NACGEC (Ma et al., 2022) established
+      Chain-of-Thought (CoT) mechanism guides            the foundation for evaluating native and learner-
+      the model to diagnose error types before exe-      oriented texts. To bridge the gap between gen-
+      cuting corrections, enhancing transparency.        eral pre-training and specialized correction, re-
+                                                         searchers have explored Retrieval-Augmented Gen-
+    • Phase III: Efficiency-Aware Policy Align-
+                                                         eration (RAG). MTCSC (Liang and Zhou, 2025)
+      ment. To tackle the over-correction chal-
+                                                         and RagID (Dong et al., 2025) utilize iterative re-
+      lenge, we introduce the Group Relative Pol-
+                                                         finement and few-shot retrieval to introduce ex-
+      icy Optimization (GRPO) algorithm. We
+                                                         ternal knowledge. Furthermore, Cao et al. (2025)
+      design a multi-dimensional reward mecha-
+                                                         demonstrated that multi-level structural cues (lexi-
+      nism based on Relative Improvement and
+                                                         cal and syntactic) are vital for precise error localiza-
+      Edit Efficiency. Instead of blindly encour-
+                                                         tion. Our work complements these by internalizing
+      aging fluency, this mechanism explicitly re-
+                                                         such priors via large-scale balanced Continued Pre-
+      wards valid edits that reduce the distance to
+                                                         training (CPT), achieving spontaneous alignment
+      the target while penalizing stray modifications.
+                                                         of correction capabilities while avoiding the infer-
+      Thus, the model learns to calibrate its decision
+                                                         ence latency inherent in RAG systems (Zhou et al.,
+      boundaries, executing edits only when the cor-
+                                                         2025).
+      rective gain outweighs the fidelity cost.
+                                                         2.3   Reasoning, Reliability, and Policy
+2    Related Work
+                                                               Alignment
+2.1 Evolution of Correction Paradigms                    The phenomenon of “over-correction,” where mod-
+The field of Chinese text correction has undergone       els produce hallucinatory edits, remains a critical
+a significant transition from discriminative encod-      bottleneck for practical application. Recent efforts
+ing to generative reconstruction. Early research         have focused on enhancing model interpretabil-
+in Chinese Spell Checking (CSC) focused on in-           ity and controllability. GEE (Song et al., 2024)
+tegrating phonological and visual constraints into       and Rationale-based ICD (Li et al., 2025) utilize
+BERT-based encoders, such as SpellGCN (Ji et al.,        Chain-of-Thought (CoT) and explanatory informa-
+2021), ReaLiSe (Xu et al., 2021), and PHMO-              tion to guide the correction process. ScholarGEC
+Spell (Huang et al., 2021). Subsequent works in-         (Kong et al., 2025) further extends this to academic
+troduced specialized pre-training tasks and disen-       domains requiring extreme precision.
+                                                    37350
+                                                                                           Stage1: Balanced CPT
+
+
+                                       Wiki-ZH        CCI2-Data
+
+                                                                                                                                   Grammatical Error
+                                                                           Qwen3-4B          8:2                                Correction Understanding
+                                            Lang8+HSK                                                          CSRP-CPT
+                                                                                        Generic-Correction Mix
+
+
+                                                                                       Stage2: Logic-Augmented SFT
+
+                                                                  80%
+                                       Qwen-Plus
+
+                             CSCD 、NACGEC                                                                                          Grammatical Error
+                                                            CoT                                                                                                  Chain-of-Thought
+                             FCGEC、WK271                          20%                                                           Correction Understanding
+                                                                                       CSRP-CPT                CSRP-SFT
+
+
+                                                                                          Stage3: Utility-Aligned RL
+
+
+
+                                                                             Min Edit Reward
+                                                                                                                        Grammatical Error     Chain-of-Thought       Mitigating
+                                                                                                                     Correction Understanding                       Over-Correction
+                                        CSRP-SFT                                                           CSRP-RL
+
+
+
+                                       Figure 2: Overview of the proposed CSRP (CPT-SFT-RL) framework.
+
+
+     wiki-zh-25                                                    General Corpus
+                                                                                                               Model (LLM) into a high-precision Chinese Gram-
+1,442,291 Samples                              Original Sum                                                    matical Error Correction (CGEC) system. The
+                                            7,287,295 Sample
+
+      wiki-zh-23                                                                                               pipeline evolves through: (i) Balanced Continued
+    254,547 Samples
+                                            Deduplication
+                                             & Filtering
+                                                                    4,724,830 (80%)
+                                                                                                               Pre-training for knowledge internalization; (ii)
+         cci2                                                       Error Correction
+                                                                                        Balanced CPT           Rationale-Augmented SFT for diagnostic reason-
+                                                                                       Data Distribution
+4,021,572 Samples
+                                           Cleaned Sum
+                                        5,901,700 Samples
+                                                                        Corpus
+                                                                                                               ing; and (iii) Efficiency-Aware Policy Alignment
+                                                                                                               for decision boundary calibration.
+    Lang8+HSK                                                       1,176,870 (20%)
+(Error Correction Dataset)
+
+                                                                                                               3.1 Phase I: Balanced Continued Pre-training
+  1,568,885 Samples
+
+
+
+
+                                                                                                               Standard LLMs often exhibit knowledge sparsity
+                Figure 3: CPT Data Processing Process.
+                                                                                                               regarding the specific error distributions of learners.
+                                                                                                               To internalize linguistic priors, we perform Contin-
+   Despite these advancements, aligning LLMs                                                                   ued Pre-training (CPT) on a refined 5.9M sample
+with high-precision metrics like F0.5 remains chal-                                                            corpus.
+lenging due to the non-differentiable nature of GEC
+                                                                                                               3.1.1      Data Refinement and Statistics
+objectives. Traditional SFT based on Maximum
+Likelihood Estimation (MLE) often fails to cal-                                                                We curate a comprehensive dataset DCP T from
+ibrate the “edit-or-not” decision boundary. Our                                                                four primary sources: wiki-zh-25, wiki-zh-23, cci2,
+framework addresses this by leveraging Group                                                                   and lang8(Zhao et al., 2018)+HSK(Zhang, 2009).
+Relative Policy Optimization (GRPO) to explic-                                                                 As illustrated in Figure 3, we implement a rigorous
+itly optimize for relative improvement and edit                                                                refinement pipeline involving MinHash-based de-
+efficiency. This approach moves beyond simple                                                                  duplication and heuristic quality filtering. This
+score-chasing, aligning the model’s policy with the                                                            process distilled the raw data from 7,287,295 to
+linguistic principle of “minimal intervention” and                                                             5,901,700 high-quality samples. Notably, wiki-zh-
+effectively mitigating the over-correction bias ob-                                                            23 was excluded due to extreme redundancy, while
+served in prior LLM-based systems (Qiao et al.,                                                                the cci2 and lang8+HSK subsets were pruned to
+2025; Li and Wang, 2024).                                                                                      ensure high-fidelity linguistic patterns.
+
+                                                                                                               3.1.2      General-to-Correction Balanced
+3         Methodology
+                                                                                                                          Mixture
+In this section, we present the CSRP frame-                                                                    To mitigate catastrophic forgetting of general rea-
+work, a systematic three-stage paradigm designed                                                               soning capabilities, we adopt a Balanced Mixture
+to transition a general-purpose Large Language                                                                 Strategy. Inspired by the domain-specific pre-
+                                                                                                           37351
+                                                                                                                             a corrector; this is precisely why its role is
+                                                  Teacher Model (Qwen-Plus)
+                                                                                                                             strictly limited to generating intermediate rea-
+                                                                                                                             soning paths between the fixed source S and
+                                                                                                                             gold-standard target G, rather than final cor-
+                                       Rationale (𝑅) (Chain-of-Thought)
+
+                                                                         [Rationale]:
+                                                [Classification]:                        [Target Correction](𝐺):
+                                                                                                                             rections.
+  Source Sentence (𝑆)     [Localization]:
+                                                                        Should be the
+   I ate an aple today.       “aple”             Spelling Error                            I ate an apple today.
+                                                                        fruit “apple”.
+
+
+
+                                       Distilled Reasoning Path & Gold Output [𝑅, 𝐺]
+                                                                                                                           • Evaluation level: A double-blind human
+                                                                                                                             study conducted by three annotators with rele-
+                                                  Student Model
+                                                   (CPT Model)                                                               vant domain expertise on 1,000 randomly sam-
+                                                                                                                             pled rationales confirmed that 95.2% are lin-
+                     Figure 4: Cot Processing Process.                                                                       guistically faithful (Cohen’s κ = 0.81). This
+                                                                                                                             demonstrates high inter-annotator agreement
+                                                                                                                             and near-perfect rationale reliability.
+training insights in Wen et al. (2023), we employ an
+8:2 ratio between general and correction-specific                                                                        Full annotation protocols and quality control de-
+data. This translates to approximately 4.72M gen-                                                                     tails are provided in the Appendix. G.
+eral samples (from wiki-zh-25 and cci2) and 1.18M
+correction samples (from lang8+HSK). The objec-                                                                       3.3    Phase III: Efficiency-Aware Policy
+tive is to minimize the negative log-likelihood:                                                                             Alignment
+                             "                       #                                                                The most persistent challenge in CGEC is over-
+                               X
+  LCP T (θ) = −Ex∼DCP T            log Pθ (xt |x<t )                                                                  correction, where the model unnecessarily para-
+                                                                    t                                                 phrases correct prose. We address this by calibrat-
+                                                                                                            (1)       ing the decision boundary through GRPO.
+3.2 Phase II: Rationale-Augmented SFT                                                                                 3.3.1 Mathematical Reward Modeling
+To transition from knowledge acquisition to active                                                                    We define an Efficiency-Aware Reward (EAR)
+diagnosis, we introduce Rationale-Augmented                                                                           function. Let S, P, G be the source, prediction,
+SFT. Instead of a black-box mapping S → G, we                                                                         and ground-truth, and d(·, ·) be the Levenshtein
+distill reasoning paths R from a high-performance                                                                     distance. We derive two core metrics:
+teacher model (Qwen-Plus) to guide the student’s                                                                      (1) Relative Improvement (RI):
+cognitive process.
+   Each rationale follows a structured Chain-of-                                                                                           d(S, G) − d(P, G)
+                                                                                                                                    RI =                                 (3)
+Thought (CoT) format: [Localization] → [Classifi-                                                                                             d(S, G) + ϵ
+cation] → [Rationale], as shown in Figure 4. The
+                                                                                                                      (2) Edit Efficiency Ratio (η): This serves as our fi-
+student model optimizes:
+                                                                                                                      delity constraint, penalizing excessive edits relative
+                  X
+  LSF T (θ) = −       log Pθ ([R, G]t |S, [R, G]<t )                                                                  to the improvement gained:
+                                   t
+                                                  (2)                                                                                      d(S, G) − d(P, G)
+                                                                                                                                     η=                                  (4)
+This “diagnose-before-correct” paradigm ensures                                                                                               d(S, P ) + ϵ
+that the model’s edits are grounded in explicit lin-
+                                                                                                                      where ϵ = 10−6 . High η signifies “surgical preci-
+guistic logic.
+                                                                                                                      sion.”
+Faithfulness of Distilled Rationales
+   A critical concern in knowledge distillation is                                                                    3.3.2 Reward Function Formulation
+the reliability of teacher-generated reasoning paths,                                                                 The reward REAR provides distinct signals to align
+particularly the risk of hallucinated or templated                                                                    the model with the principle of minimal interven-
+explanations. We address this through a two-tiered                                                                    tion:
+quality control mechanism:                                                                                                     
+                                                                                                                               
+                                                                                                                                10.0,                     if RI > 0.99
+   • Data level: We apply strict filtering by dis-                                                                             
+                                                                                                                               
+                                                                                                                               2.0 + 5RI · max(0, η), if RI > 0
+     carding rationales that fail to follow the pre-                                                                  REAR =
+     scribed <think>...</think> format. No-                                                                                    
+                                                                                                                               
+                                                                                                                                −3.0,                     if RI ≤ 0
+                                                                                                                               
+                                                                                                                               −2.0,
+     tably, Qwen-Plus itself exhibits a severe over-                                                                                                       if P = ∅
+     correction tendency when used directly as                                                                                                                        (5)
+                                                                                                                   37352
+  For source sentences that are already correct                Phase   Source                     Count
+                                                                       Wiki-zh, CCI2               4.7M
+(d(S, G) = 0), the above cases reduce to a bi-                 CPT
+                                                                       Lang8, HSK                  1.2M
+nary signal: identity mapping (d(S, P ) = 0, i.e.,                     CSCD-train, NACGEC         37.5K
+RI = 0) receives +2.0, rewarding the model for                 SFT     FCGEC, CGED                  55K
+                                                                       WK271                       251K
+preserving well-formed text; any edit (d(S, P ) > 0,                   (80% split)                 269K
+which yields RI ≤ 0) receives −2.0, directly pe-               RL      SFT hold-out split (20%)     67K
+nalizing over-correction on correct inputs. This                       NACGEC                      5.8K
+                                                               Eval
+                                                                       CSCD-test                   5.0K
+explicit signal is the primary driver of the false
+positive rate reduction observed after RL training.    Table 1: Data statistics for the three-stage training cur-
+                                                       riculum and evaluation sets. The SFT and RL phases use
+3.3.3 Policy Optimization via GRPO                     an 80:20 split of the correction data (total 336K samples
+GRPO optimizes the policy by contrasting N com-        after filtering). Note that the actual sample count (336K)
+pletions {P1 , . . . , PN } for each prompt S:         is lower than the sum of individual subsets, as a portion
+                                                       of sentences containing sensitive content were rejected
+                N                                     by the cloud-based teacher model’s safety policy during
+             1 X Ri − R̄                               CoT distillation.
+     J (θ) =             log πθ (Pi |S)
+             N       σR
+               i=1
+                                               (6)
+                    − βDKL (πθ ||πref )                et al., 2022), CGED(Fang et al., 2020), and
+                                                       WK271(Wang et al., 2018)), yielding a total of
+                                                       336K correction samples. Each sample is aug-
+where R̄ and σR are the group reward mean and
+                                                       mented with a structured Chain-of-Thought (CoT)
+standard deviation. This mechanism encourages
+                                                       rationale distilled from a cloud-based teacher
+the model to prefer corrections with the highest
+                                                       model (Qwen-Plus), which encourages the model
+edit-to-improvement ratio, effectively curbing the
+                                                       to diagnose-before-correct and improves inter-
+over-correction bias.
+                                                       pretability. As the teacher model’s content safety
+4   Experiments                                        policy rejects sentences containing sensitive con-
+                                                       tent during distillation, along with standard data
+In this section, we conduct extensive experiments      cleaning (e.g., deduplication), the final corpus is re-
+to evaluate the effectiveness of the CSRP frame-       duced to 336K successfully distilled samples. Fol-
+work. We focus on two primary tasks: Grammati-         lowing this filtering, we apply an 80:20 split, al-
+cal Error Correction (GEC) on native-speaker texts     locating 269K samples (80%) for supervised fine-
+and Chinese Spelling Check (CSC). Through com-         tuning and reserving 67K samples (20%) for the
+prehensive comparisons with state-of-the-art base-     subsequent RL phase.
+lines and systematic ablation studies, we demon-       Phase III (RL). We use the reserved 67K sam-
+strate that our three-stage curriculum learning ap-    ples (20% hold-out split) as prompts for policy
+proach achieves superior performance while main-       optimization via GRPO, while the model retains
+taining edit efficiency.                               knowledge from the 269K samples learned during
+                                                       supervised training. This separation ensures that
+4.1 Experimental Setup
+                                                       RL optimization explores beyond the supervised
+4.1.1 Data Setup                                       demonstrations while maintaining a strong founda-
+To bridge the knowledge gap and align the model        tion from SFT.
+with correction objectives, we construct a three-         Detailed data sources, preprocessing pipelines,
+stage data curriculum (CPT→SFT→RL). Table 1            and dataset distributions are provided in Ap-
+provides an overview of the data used at each stage.   pendix A.
+Phase I (CPT). We curate a balanced corpus of
+5.9M samples by mixing general-domain text (e.g.,      4.1.2   Baseline Models
+Wiki-zh, CCI2) and correction-specific data (e.g.,     We compare CSRP with representative baselines
+Lang8, HSK(Zhang, 2009)) at an 8:2 ratio, aiming       spanning (i) PLM-based discriminative correction
+to internalize Chinese linguistic priors.              models, (ii) sequence-to-sequence Chinese GEC
+Phase II (SFT). We aggregate supervision from          models, and (iii) general LLM prompting. We in-
+multiple benchmarks (e.g., CSCD(Hu et al.,             clude strong recent systems such as HW-CGEC,
+2022), NACGEC(Ma et al., 2022), FCGEC(Xu               ScholarGEC-14B, and ChineseErrorCorrect3-4B;
+                                                  37353
+ Model                                   P       R     F0.5        Model                             F1
+ BART(Lewis et al., 2020)              34.67   41.88   35.91       BERT(Tan et al., 2020)           25.49
+ HW-CGEC(Su et al., 2023)              50.95   32.29   45.26       SoftMask(Zhang et al., 2020)     44.48
+ ScholarGEC (14B)(Kong et al., 2025)   45.08   59.33   47.35       SMBERT(Li et al., 2021)          44.67
+ CEC3 (4B)(Tian et al., 2025)          54.20   34.75   48.74       MDCSpell+ARM(Liu et al., 2024)   48.93
+ CSRP (4B)                             57.17   35.60   50.99       PGT (BERT)(Wei et al., 2024)     48.57
+                                                                   GPT-4(Achiam et al., 2023)       54.41
+ Table 2: Main results on the NACGEC benchmark.                    CSRP (4B)                        59.61
+
+                                                           Table 3: Chinese spelling check performance on the
+details are in Appendix B.                                 CSCD dataset.
+
+4.1.3 Evaluation Metrics
+Evaluation. For GEC, we use the ChERRANT                   precision indicates that CSRP effectively avoids
+scorer (Zhang et al., 2023) and report Precision (P),      false positives – incorrectly modifying text that
+Recall (R), and F0.5 , with F0.5 as the primary met-       is already correct. The precision advantage over
+ric since it emphasizes precision and penalizes over-      CEC3 (+2.97 points) and ScholarGEC (+12.09
+corrections. For CSC, we report character-level cor-       points) is particularly significant, confirming that
+rection F1 following standard protocols (Hu et al.,        our Efficiency-Aware Reward successfully sup-
+2022). Complete metric definitions, scoring proce-         presses the “over-correction bias” that commonly
+dures, and implementation details are provided in          afflicts maximum likelihood estimation (MLE)
+Appendix C.                                                trained models.
+                                                              While our recall (35.60) is comparable to other
+4.1.4 Implementation Details
+                                                           high-precision systems like HW-CGEC (32.29)
+Training setup. We train CSRP with a three-                and CEC3 (34.75), it is notably lower than Schol-
+stage pipeline: continued pre-training (CPT), super-       arGEC’s 59.33. This trade-off is intentional and
+vised fine-tuning (SFT), and GRPO. In GRPO, we             aligned with the minimal-editing requirement in
+regularize against the SFT initialization via a KL         native-speaker correction: the F0.5 metric explic-
+penalty and optimize a weighted reward that jointly        itly prioritizes precision over recall (with a 2.5:1
+considers correction quality and efficiency. All           weighting), reflecting the practical reality that con-
+hyperparameters (e.g., learning rates, batch sizes,        servative, high-confidence corrections are prefer-
+reward weights), optimization settings, and com-           able to aggressive corrections that risk introducing
+pute details are reported in Appendix D.                   new errors.
+4.2 Main Results                                              The BART baseline, despite being a strong
+                                                           sequence-to-sequence foundation, achieves only
+4.2.1 Performance on NACGEC
+                                                           35.91 F0.5 , highlighting the importance of special-
+Table 2 presents the main results on the NACGEC            ized training curricula and reward-guided optimiza-
+grammatical error correction benchmark. Our                tion for this task. The 15.08-point gap between
+CSRP-4B model achieves a new state-of-the-art              BART and our model demonstrates that effective er-
+F0.5 score of 50.99, representing substantial im-          ror correction requires more than general sequence
+provements over all baseline systems.                      transduction capabilities – it demands carefully de-
+  Compared to previous best results, CSRP                  signed training strategies that balance linguistic
+achieves:                                                  knowledge, error pattern recognition, and editing
+• +2.25 points over CEC3 (4B), the previous state-         conservatism.
+  of-the-art 4B-scale model (48.74 → 50.99)
+                                                           4.2.2   Performance on CSCD
+• +3.64 points over ScholarGEC (14B), despite              Table 3 shows the spelling check performance on
+  using less than one-third of the parameters (47.35       the CSCD dataset. CSRP achieves a correction F1
+  → 50.99)                                                 score of 59.61.
+• +5.73 points over HW-CGEC, another strong                  Key performance highlights include:
+  specialized GEC system (45.26 → 50.99)
+                                                           • +5.20 points over GPT-4 (54.41 → 59.61),
+   Notably, our model achieves the highest preci-            demonstrating that our specialized training ap-
+sion (57.17) among all compared systems, demon-              proach outperforms even powerful general-
+strating superior correction accuracy. This high             purpose models
+                                                       37354
+• +10.68 points over MDCSpell+ARM (48.93 →                  The results reveal a clear progression of capabil-
+  59.61), the best-performing discriminative base-       ities and allow us to disentangle the contribution of
+  line                                                   each component.
+                                                         (1) Importance of CPT Stage. Comparing “SFT
+• +34.12 points over BERT (25.49 → 59.61), high-         only (merged data)” (40.21 F0.5 / 49.71 F1) with
+  lighting the substantial gap between basic PLMs        “CPT + SFT” (45.45 / 56.28) demonstrates the criti-
+  and our curriculum-trained model                       cal role of continual pre-training. The CPT stage
+                                                         provides domain-specific linguistic knowledge that
+   The results indicate that CSRP’s combination of       cannot be obtained by simply merging all correc-
+balanced knowledge injection (Phase I) and edit-         tion data into supervised fine-tuning, yielding im-
+efficiency alignment (Phase III) significantly en-       provements of +5.24 F0.5 and +6.57 F1. Crucially,
+hances the model’s sensitivity to fine-grained pho-      CPT and RL contribute through different, comple-
+netic and visual character substitutions. Character-     mentary mechanisms: CPT raises the performance
+level spelling errors are particularly challenging       baseline by internalizing fine-grained Chinese lin-
+because they require: (i) deep understanding of          guistic priors (phonetic patterns, function-word
+phonetic similarities, (ii) recognition of visual sim-   constraints, etc.), whereas RL refines the editing
+ilarities (e.g., characters with similar stroke pat-     policy by calibrating decision boundaries. Nei-
+terns), and (iii) contextual semantic understanding      ther stage can substitute for the other. Specifically,
+to determine whether a character is appropriate in       “SFT + GRPO (w/o CPT)” achieves 45.97 F0.5 ,
+context.                                                 nearly matching the upper bound of pure CPT+SFT
+   The strong performance gap between GPT-4 and          (45.45) but still lagging behind the full pipeline
+CSRP (+5.20 points) is particularly noteworthy.          by 5.02 points, confirming that domain-adaptive
+Despite GPT-4’s massive scale and extensive pre-         pre-training provides linguistic grounding that RL
+training, it underperforms our 4B-parameter spe-         exploration alone cannot recover.
+cialized model, validating our hypothesis that task-     Disentangling CPT and RL contributions. The
+specific curriculum learning and reinforcement-          “SFT + GRPO (w/o CPT)” ablation is critical for
+based alignment are more effective than scale alone      attributing gains correctly. As shown in Table 4,
+for this specialized correction task. This suggests      applying GRPO directly to the SFT model (by-
+that the combination of domain-focused contin-           passing CPT entirely) yields a precision boost of
+ual pre-training and efficiency-aware policy opti-       +8.41 points and F0.5 gain of +5.76 over the SFT-
+mization provides advantages that cannot be easily       only baseline. This mirrors almost exactly the
+achieved through general pre-training or in-context      RL contribution in the full pipeline (+8.44 P /
+learning.                                                +5.54 F0.5 ). Two conclusions follow. First, the
+   The discriminative models (BERT, SoftMask,            Efficiency-Aware Reward independently and effec-
+SMBERT) achieve substantially lower scores               tively calibrates the “edit-or-not” decision bound-
+(25.49-44.67 F1), likely due to their limited ca-        ary, regardless of pre-training scale; its benefit is
+pacity to model long-range dependencies and              not merely a downstream consequence of the larger
+generate corrections in an autoregressive manner.        CPT corpus. Second, CPT and RL operate via
+These models rely primarily on local context and         orthogonal mechanisms: CPT encodes what con-
+character-level features, whereas our generative ap-     stitutes a grammatical error in Chinese by internal-
+proach can leverage broader discourse context and        izing the linguistic distribution of the correction
+learned linguistic patterns to make more informed        domain, while RL encodes when to intervene by
+correction decisions.                                    optimizing the efficiency of edits against a reward
+                                                         signal. Because the two stages correct for differ-
+4.3 Ablation Studies                                     ent failure modes (knowledge sparsity vs. over-
+                                                         correction bias), their gains are additive rather than
+4.3.1 Impact of Each Training Stage                      redundant, and both are jointly necessary for the
+To systematically understand the contribution of         full CSRP pipeline.
+each component, we conduct a progressive ablation        (2) Importance of Distilled CoT in SFT Stage.
+study covering all three training stages. Table 4        The comparison between “CPT + SFT (no CoT)”
+reports Precision (P), Recall (R), NACGEC F0.5 ,         (42.64 / 52.01) and “CPT + SFT” (45.45 / 56.28)
+and CSCD F1 for each configuration.                      quantifies the value of teacher-distilled Chain-of-
+                                                    37355
+                                                    NACGEC       NACGEC      CSCD
+                         Configuration
+                                                    P     R        F0.5       F1
+                         SFT only (merged data)   42.13 34.02     40.21      49.71
+                         SFT + GRPO (w/o CPT)     50.54 33.75     45.97      52.96
+                         CPT + SFT (no CoT)       44.90 35.50     42.64      52.01
+                         CPT + SFT                48.73 35.80     45.45      56.28
+                         CPT + SFT (w/ RL data)   52.20 36.00     47.21      57.92
+                         Full CSRP                57.17 35.60     50.99      59.61
+
+Table 4: Progressive ablation study. “SFT only (merged data)” combines all data without CPT. “SFT + GRPO (w/o
+CPT)” applies GRPO directly to the base model to isolate the RL contribution. “CPT + SFT (no CoT)” excludes
+chain-of-thought reasoning. “CPT + SFT (w/ RL data)” uses all data for SFT as a controlled baseline.
+
+
+Thought rationales. Incorporating structured rea-                            NACGEC
+                                                              Configuration       P         R     F0.5
+soning paths ([Localization] → [Classification]               CPT + SFT         48.73     35.80   45.45
+→ [Rationale]) improves performance by +2.81                  CPT + SFT + GRPO 57.17      35.60   50.99
+F0.5 and +4.27 F1. The gains are particularly pro-            Change            +8.44     -0.20   +5.54
+nounced on CSCD (+4.27 F1), where fine-grained                                CSCD
+phonetic/visual diagnosis is critical. By requiring           Configuration       P         R      F1
+the model to diagnose-before-correct, the CoT ob-             CPT + SFT         58.85     53.92   56.28
+                                                              CPT + SFT + GRPO 66.22      53.20   59.61
+jective injects structured error-type knowledge that          Change            +7.37     -0.72   +3.33
+is difficult to acquire from correction pairs alone.
+Furthermore, on test samples requiring complex          Table 5: Impact of GRPO on precision-recall trade-off.
+multi-span edits (gold edit distance > 3), CSRP         The RL stage significantly improves precision while
+maintains a Recall of 31.2%, significantly outper-      maintaining comparable recall, demonstrating effective
+                                                        learning of conservative editing behavior.
+forming the SFT-only baseline (24.5%), confirming
+that faithful CoT supervision equips the model with
+genuine diagnostic capability beyond shallow pat-       GRPO reshapes model behavior:
+tern memorization.                                      Substantial Precision Gains: After RL train-
+(3) Contribution of RL Stage. To isolate the            ing, precision increases dramatically on both
+RL contribution beyond data quantity, we compare        tasks (+8.44 points on NACGEC, +7.37 points on
+“CPT + SFT (w/ RL data)” (47.21 / 57.92) against        CSCD). This represents a relative improvement of
+“Full CSRP” (50.99 / 59.61), both using identical       17.3% and 12.5% respectively. The large preci-
+amounts of training data. The RL stage provides         sion gains indicate that the Efficiency-Aware Re-
+a further gain of +3.78 F0.5 and +1.69 F1, validat-     ward successfully teaches the model to avoid un-
+ing that the Efficiency-Aware Reward introduces         necessary edits and reduce false positives (over-
+a qualitatively different optimization signal rather    correction).
+than simply benefiting from more supervised sam-        Maintained Recall: Crucially, recall decreases
+ples. As shown by the precision columns, the RL         only marginally (-0.20 on NACGEC, -0.72 on
+stage is the primary driver of precision improve-       CSCD), representing less than 1-2% relative
+ment: it pushes precision from 52.20 (CPT+SFT           change. This demonstrates that GRPO does not
+w/ RL data) to 57.17 (Full CSRP), a gain of +4.97       simply make the model more conservative by re-
+points, while recall remains stable (36.00 → 35.60).    ducing all corrections; rather, it helps the model
+This asymmetric impact confirms that RL specifi-        distinguish between necessary and unnecessary ed-
+cally calibrates the “edit-or-not” decision boundary    its. The model learns to be selective, proposing cor-
+rather than uniformly reducing interventions.           rections only when confident they are warranted.
+                                                        Optimal Precision-Recall Balance: The asym-
+4.3.2 Impact of Reinforcement Learning on               metric impact on precision vs. recall aligns per-
+      Precision-Recall Trade-off                        fectly with the goals of native-speaker correction.
+To understand how RL alignment affects model            The SFT model, trained with maximum likelihood
+behavior, we analyze the precision-recall trade-off     estimation, tends toward over-correction to maxi-
+before and after the GRPO stage. Table 5 presents       mize the likelihood of matching reference correc-
+detailed results.                                       tions. In contrast, the GRPO model, guided by the
+  The results reveal a crucial insight into how         Efficiency-Aware Reward, learns that proposing
+                                                   37356
+fewer but more accurate corrections yields higher       quantity alone. Future work includes document-
+overall reward. This shift from “correct liberally”     level correction, interactive refinement, and cross-
+to “correct conservatively” is precisely what the       lingual transfer.
+minimal-editing principle demands.
+Consistency Across Tasks: The pattern holds con-        6   Limitations
+sistently across both GEC (NACGEC) and CSC
+                                                        While our CSRP framework demonstrates strong
+(CSCD) tasks. On NACGEC, the precision boost
+                                                        performance on Chinese spelling correction, sev-
+(+8.44) far exceeds the recall drop (-0.20), yielding
+                                                        eral limitations warrant discussion:
+a strong net positive on the precision-weighted F0.5
+                                                        (1) Dependency on Teacher Model Quality. The
+metric (+5.54). On CSCD, similar dynamics ap-
+                                                        chain-of-thought reasoning in our SFT stage relies
+ply: precision gains (+7.37) vastly outweigh recall
+                                                        on distillation from a teacher model (Qwen-Plus).
+losses (-0.72), resulting in substantial F1 improve-
+                                                        The quality and diversity of generated rationales
+ments (+3.33). This consistency suggests that the
+                                                        are bounded by the teacher’s capabilities. Errors
+efficiency-aware training signal generalizes across
+                                                        or biases in teacher-generated explanations may
+different error types and correction paradigms.
+                                                        propagate to the student model, potentially affect-
+4.3.3 Why Does RL Improve Precision                     ing correction interpretability. We mitigate this risk
+        Without Sacrificing Recall?                     through strict edit-distance filtering of teacher out-
+Three complementary mechanisms explain this out-        puts and a human validation study (Appendix G),
+come. Confidence calibration: GRPO’s group-             but residual bias cannot be fully excluded.
+relative comparison (N = 8 candidates) devel-           (2) Computational Cost of RL Training. GRPO
+ops better-calibrated estimates, so the model pro-      requires generating multiple candidate outputs
+poses edits only when candidates consistently           (N = 8 per input) during training, increasing com-
+agree on high rewards. Dual editing signal:             putational cost compared to standard supervised
+Unlike MLE, the Efficiency-Aware Reward ex-             learning. While this cost is justified by perfor-
+plicitly penalizes changes to correct text, teach-      mance gains, it may be prohibitive for researchers
+ing the model both “what to correct” and “what          with limited resources. Reducing to N = 4 yields
+to preserve.” Conservative strategy discovery:          only a marginal drop (50.99 → 50.61 F0.5 ) while
+Through reward-based learning, the model inter-         cutting RL sampling cost by 50%, offering a prac-
+nalizes that conservative edits yield higher rewards    tical efficiency trade-off.
+on low-error inputs, suppressing unnecessary mod-
+ifications without reducing valid corrections. To-
+                                                        References
+gether, these mechanisms yield substantial preci-
+sion gains (+8.44/+7.37 points) at minimal recall       Josh Achiam, Steven Adler, Sandhini Agarwal, Lama
+cost (-0.20/-0.72 points).                                Ahmad, Ilge Akkaya, Florencia Leoni Aleman,
+                                                          Diogo Almeida, Janko Altenschmidt, Sam Altman,
+                                                          Shyamal Anadkat, and 1 others. 2023. Gpt-4 techni-
+5   Conclusion                                            cal report. arXiv preprint arXiv:2303.08774.
+We present CSRP, a three-stage framework pro-           Yayu Cao, Tianxiang Wang, Lvxiaowei Xu, Zhenyao
+gressing from linguistic knowledge internalization        Wang, and Ming Cai. 2025. Cxggec: Construction-
+(CPT) to reasoning-augmented correction (CoT-             guided grammatical error correction. In Proceedings
+SFT) to efficiency-aware policy alignment (GRPO           of the 63rd Annual Meeting of the Association for
+                                                          Computational Linguistics (Volume 1: Long Papers),
+with EAR). Our 4B-parameter model sets new state-
+                                                          pages 6143–6156.
+of-the-art results on NACGEC (50.99 F0.5 ) and
+CSCD (59.61 F1), surpassing both larger mod-            Ming Dong, Zhiwei Cheng, Changyin Luo, and Tingting
+els (14B) and GPT-4, while substantially reducing         He. 2025. Retrieval-augmented generation for large
+                                                          language model based few-shot chinese spell check-
+over-correction (+8.44/+7.37 precision gains with         ing. In Proceedings of the 31st International Con-
+negligible recall loss). A controlled ablation ap-        ference on Computational Linguistics, pages 10767–
+plying GRPO without CPT (45.97 F0.5 ) confirms            10780.
+that the two stages contribute orthogonally and
+                                                        Meiyuan Fang, Kai Fu, Jiping Wang, Yang Liu, Jin
+are jointly necessary. Our findings demonstrate          Huang, and Yitao Duan. 2020. A hybrid system
+that principled curriculum design and efficiency-        for nlptea-2020 cged shared task. In Proceedings of
+aware optimization outperform both scale and data        the 6th Workshop on Natural Language Processing
+                                                   37357
+  Techniques for Educational Applications, pages 67–      Junhong Liang and Yu Zhou. 2025. Rair: Retrieval-
+  77.                                                       augmented iterative refinement for chinese spelling
+                                                            correction. arXiv preprint arXiv:2504.18938.
+Yong Hu, Fandong Meng, and Jie Zhou. 2022. Cscd-
+  ime: correcting spelling errors generated by pinyin     Zihong Liang, Xiaojun Quan, and Qifan Wang. 2023.
+  ime. arXiv preprint arXiv:2211.08788.                     Disentangled phonetic representation for chinese
+                                                            spelling correction. In Proceedings of the 61st An-
+Li Huang, Junjie Li, Weiwei Jiang, Zhiyu Zhang,             nual Meeting of the Association for Computational
+  Minchuan Chen, Shaojun Wang, and Jing Xiao. 2021.         Linguistics (Volume 1: Long Papers), pages 13509–
+  Phmospell: Phonological and morphological knowl-          13521.
+  edge guided chinese spelling check. In Proceedings
+  of the 59th Annual Meeting of the Association for       Linfeng Liu, Hongqiu Wu, and Hai Zhao. 2024. Chi-
+  Computational Linguistics and the 11th International      nese spelling correction as rephrasing language
+  Joint Conference on Natural Language Processing           model. In Proceedings of the AAAI Conference on Ar-
+  (Volume 1: Long Papers), pages 5958–5967.                 tificial Intelligence, volume 38, pages 18662–18670.
+
+Tuo Ji, Hang Yan, and Xipeng Qiu. 2021. Spellbert:        Shulin Liu, Tao Yang, Tianchi Yue, Feng Zhang, and
+  A lightweight pretrained model for chinese spelling       Di Wang. 2021. Plome: Pre-training with misspelled
+  check. In Proceedings of the 2021 conference on           knowledge for chinese spelling correction. In Pro-
+  empirical methods in natural language processing,         ceedings of the 59th Annual Meeting of the Asso-
+  pages 3544–3551.                                          ciation for Computational Linguistics and the 11th
+                                                            International Joint Conference on Natural Language
+Zixiao Kong, Xianquan Wang, Shuanghong Shen, Keyu           Processing (Volume 1: Long Papers), pages 2991–
+  Zhu, Huibo Xu, and Yu Su. 2025. Scholargec: En-           3000.
+  hancing controllability of large language model for
+  chinese academic grammatical error correction. In       Shirong Ma, Yinghui Li, Rongyi Sun, Qingyu Zhou,
+  Proceedings of the AAAI Conference on Artificial          Shulin Huang, Ding Zhang, Li Yangning, Ruiyang
+  Intelligence, volume 39, pages 24339–24347.               Liu, Zhongli Li, Yunbo Cao, and 1 others. 2022. Lin-
+                                                            guistic rules-based corpus generation for native chi-
+Mike Lewis, Yinhan Liu, Naman Goyal, Marjan                 nese grammatical error correction. In Findings of the
+  Ghazvininejad, Abdelrahman Mohamed, Omer Levy,            Association for Computational Linguistics: EMNLP
+  Veselin Stoyanov, and Luke Zettlemoyer. 2020. Bart:       2022, pages 576–589.
+  Denoising sequence-to-sequence pre-training for nat-
+  ural language generation, translation, and comprehen-   Ziheng Qiao, Houquan Zhou, and Zhenghua Li. 2025.
+  sion. In Proceedings of the 58th annual meeting of        Mixture of small and large models for chinese
+  the association for computational linguistics, pages      spelling check. In Proceedings of the 63rd Annual
+  7871–7880.                                                Meeting of the Association for Computational Lin-
+                                                            guistics (Volume 1: Long Papers), pages 28298–
+Jing Li, Gaosheng Wu, Dafei Yin, Haozhao Wang, and          28311.
+   Yonggang Wang. 2021. Dcspell: A detector-corrector
+                                                          Yixiao Song, Kalpesh Krishna, Rajesh Bhatt, Kevin
+   framework for chinese spelling error correction. In
+                                                            Gimpel, and Mohit Iyyer. 2024. Gee! grammar error
+   Proceedings of the 44th International ACM SIGIR
+                                                            explanation with large language models. In Find-
+   Conference on Research and Development in Infor-
+                                                            ings of the Association for Computational Linguis-
+   mation Retrieval, pages 1870–1874.
+                                                            tics: NAACL 2024, pages 754–781.
+Kunting Li, Yong Hu, Liang He, Fandong Meng, and Jie      Chang Su, Xiaofeng Zhao, Xiaosong Qiao, Min Zhang,
+  Zhou. 2024. C-llm: learn to check chinese spelling        Hao Yang, Junhao Zhu, Ming Zhu, and Wenbing
+  errors character by character. In Proceedings of the      Ma. 2023. Hwcgec: hw-tsc’s 2023 submission for
+  2024 Conference on Empirical Methods in Natural           the nlpcc2023’s chinese grammatical error correction
+  Language Processing, pages 5944–5957.                     task. In CCF International Conference on Natural
+                                                            Language Processing and Chinese Computing, pages
+Wei Li, Wen Luo, Guangyue Peng, and Houfeng Wang.
+                                                            59–68. Springer.
+  2025. Explanation based in-context demonstrations
+  retrieval for multilingual grammatical error correc-    Min Tan, Dagang Chen, Zesong Li, and Peng Wang.
+  tion. In Proceedings of the 2025 Conference of the        2020. Spelling error correction with bert based
+ Nations of the Americas Chapter of the Association         on character-phonetic. In 2020 IEEE 6th Interna-
+  for Computational Linguistics: Human Language             tional Conference on Computer and Communications
+ Technologies (Volume 1: Long Papers), pages 4881–         (ICCC), pages 1146–1150. IEEE.
+ 4897.
+                                                          Wei Tian and 1 others. 2025. Chineseerrorcorrector3-
+Wei Li and Houfeng Wang. 2024. Detection-correction        4b: State-of-the-art chinese spelling and grammar
+  structure via general language model for grammatical     corrector. arXiv preprint arXiv:2511.17562.
+  error correction. In Proceedings of the 62nd Annual
+ Meeting of the Association for Computational Lin-        Yuen-Hsien Tseng, Lung-Hao Lee, Li-Ping Chang, and
+  guistics (Volume 1: Long Papers), pages 1748–1763.        Hsin-Hsi Chen. 2015. Introduction to sighan 2015
+                                                     37358
+  bake-off for chinese spelling check. In Proceedings      Yue Zhang, Bo Zhang, Zhenghua Li, Zuyi Bao, Chen
+  of the Eighth SIGHAN Workshop on Chinese Lan-              Li, and Min Zhang. 2022. Syngec: Syntax-enhanced
+  guage Processing, pages 32–37.                             grammatical error correction with a tailored gec-
+                                                             oriented parser. In Proceedings of the 2022 Con-
+Dingmin Wang, Yan Song, Jing Li, Jialong Han, and            ference on Empirical Methods in Natural Language
+  Haisong Zhang. 2018. A hybrid approach to auto-            Processing, pages 2518–2531.
+  matic corpus generation for chinese spelling check.
+  In Proceedings of the 2018 conference on empiri-         Yuanyuan Zhao, Nan Jiang, Weiwei Sun, and Xiaojun
+  cal methods in natural language processing, pages          Wan. 2018. Overview of the nlpcc 2018 shared task:
+  2517–2527.                                                 Grammatical error correction. In CCF International
+                                                             Conference on Natural Language Processing and
+Chi Wei, Shaobin Huang, Rongsheng Li, Naiyu                  Chinese Computing, pages 439–445. Springer.
+  Yan, and Rui Wang. 2024. Training a better chi-
+  nese spelling correction model via prior-knowledge       Houquan Zhou, Bo Zhang, Zhenghua Li, Ming Yan,
+  guided teacher. In Findings of the Association for         and Min Zhang. 2025. A training-free llm-based ap-
+  Computational Linguistics: ACL 2024, pages 13578–          proach to general chinese character error correction.
+  13589.                                                     In Proceedings of the 63rd Annual Meeting of the
+                                                             Association for Computational Linguistics (Volume
+Xiao Wei, Jianbao Huang, Hang Yu, and Qian Liu. 2023.        1: Long Papers), pages 13827–13852.
+  Ptcspell: Pre-trained corrector based on character
+  shape and pinyin for chinese spelling correction. In
+  Findings of the Association for Computational Lin-
+  guistics: ACL 2023, pages 6330–6343.
+
+Cheng Wen, Xianghui Sun, Shuaijiang Zhao, Xiaoquan
+  Fang, Liangyu Chen, and Wei Zou. 2023. Chathome:
+  Development and evaluation of a domain-specific
+  language model for home renovation. arXiv preprint
+  arXiv:2307.15290.
+
+Heng-Da Xu, Zhongli Li, Qingyu Zhou, Chao Li,
+  Zizhen Wang, Yunbo Cao, He-Yan Huang, and Xian-
+  Ling Mao. 2021. Read, listen, and see: Leveraging
+  multimodal information helps chinese spell checking.
+  In Findings of the Association for Computational
+  Linguistics: ACL-IJCNLP 2021, pages 716–728.
+
+Lvxiaowei Xu, Jianwang Wu, Jiawei Peng, Jiayu Fu,
+  and Ming Cai. 2022. Fcgec: Fine-grained corpus
+  for chinese grammatical error correction. In Find-
+  ings of the Association for Computational Linguistics:
+  EMNLP 2022, pages 1900–1918.
+
+An Yang, Anfeng Li, Baosong Yang, Beichen Zhang,
+  Binyuan Hui, Bo Zheng, Bowen Yu, Chang
+  Gao, Chengen Huang, Chenxu Lv, and 1 others.
+  2025. Qwen3 technical report. arXiv preprint
+  arXiv:2505.09388.
+
+Baolin Zhang. 2009. Features and functions of the hsk
+  dynamic composition corpus. International Chinese
+  Language Education, 4:71–79.
+
+Shaohua Zhang, Haoran Huang, Jicong Liu, and Hang
+  Li. 2020. Spelling error correction with soft-masked
+  bert. In Proceedings of the 58th annual meeting of
+  the association for computational linguistics, pages
+  882–890.
+
+Yue Zhang, Bo Zhang, Haochen Jiang, Zhenghua Li,
+  Chen Li, Fei Huang, and Min Zhang. 2023. Nasgec:
+  a multi-domain chinese grammatical error correction
+  dataset from native speaker texts. In Findings of
+  the Association for Computational Linguistics: ACL
+  2023, pages 9935–9951.
+                                                      37359
+A    Data Curriculum and Composition                        Dataset                       Train     Test    Type
+                                                            CSCD-NS                     30,000     5,000     CSC
+We implement a three-stage data curriculum to pro-          WK271+SIGHAN15             251,835     1,100     CSC
+                                                            CGED                        20,449         - CGEC
+gressively transition the model from general lin-           NACGEC                        7,568    5,869 CGEC
+guistic competence to specialized error-correction          FCGEC                       35,355         - CGEC
+expertise.                                                  Subtotal                   345,207 11,969           -
+                                                            After Deduplication        338,530 11,969           -
+(1) Stage I: Continual Pre-Training (CPT, 5.9M              After CoT Augmentation 336,604 11,946               -
+Samples)                                                    Final Split: SFT (80%) = 269,283; RL (20%) = 67,321
+To instill robust grammatical priors, we curate
+                                                         Table 6: Data composition for Stage II (SFT) and Stage
+a 5.9M sample corpus for continual pre-training.
+                                                         III (RL).
+Following the balanced mixture strategy (8:2 ra-
+tio) inspired by Wen et al. (2023), we combine
+4.7M general-domain samples (wiki-zh-25,wiki-zh-            errors with phonetic and visual confusion pat-
+23, cci2) with 1.2M correction-specific samples             terns
+(Lang8+HSK(Zhang, 2009)). The general-domain
+data provides broad linguistic knowledge cover-          • Chinese Grammatical Error Correction
+ing diverse topics and writing styles, while the           (CGEC): CGED(Fang et al., 2020) (learner er-
+correction-specific data introduces the model to           rors), NACGEC(Ma et al., 2022) (native-speaker
+common error patterns and their corrections.               errors), and FCGEC(Xu et al., 2022) (fine-
+   As shown in Table 7, we performed rigorous              grained annotations), covering diverse grammati-
+data refinement to ensure training quality. Specifi-       cal error types including word selection, syntax,
+cally, we implemented a multi-level data cleaning          redundancy, and missing components
+strategy: (1) Length Filtering: We retained texts
+                                                            After removing duplicates, the raw 345K sam-
+between 5-4096 characters, filtering out samples
+                                                         ples were refined to 339K, which were then pro-
+that were too short or too long; (2) Traditional
+                                                         cessed through reasoning augmentation.
+Chinese Detection: We used the OpenCC tool to
+                                                         Chain-of-Thought Reasoning Augmentation:
+detect and filter texts containing traditional Chinese
+                                                         Crucially, each sample is augmented with Rea-
+characters, ensuring simplified Chinese consistency
+                                                         soned Rationales distilled from a teacher model
+across the corpus; (3) Hash-based Deduplication:
+                                                         (Qwen-Plus(Yang et al., 2025)) to provide ex-
+We removed exact duplicates through exact match-
+                                                         plicit diagnostic guidance. These rationales fol-
+ing, ensuring the uniqueness of each text; (4) Sen-
+                                                         low a structured three-step format enclosed in
+tence Integrity Preservation: For long texts, we
+                                                         <think>...</think> tags: (i) error type identi-
+performed splitting at natural delimiters such as
+                                                         fication – categorizing the error, (ii) error analysis –
+periods and newlines (maximum length 512 charac-
+                                                         pinpointing the problematic text spans and explain-
+ters), and applied punctuation normalization to seg-
+                                                         ing the root cause, and (iii) correction justification
+ments longer than 128 characters. This refinement
+                                                         – explaining why the proposed correction resolves
+process distilled the raw 7.287M samples into a
+                                                         the issue.
+high-fidelity 5.902M pre-training set, with general-
+                                                            Due to content safety policies of the commercial
+domain and correction-specific samples mixed at
+                                                         LLM API, approximately 0.57% of samples (1,926
+an 8:2 ratio (4.707M:1.177M), removing approx-
+                                                         training samples and 23 test samples) could not be
+imately 1.386M low-quality or duplicate samples
+                                                         augmented and were excluded, resulting in 336,604
+(19.0%).
+                                                         training samples and 11,946 test samples. This
+(2) Stage II: Supervised Fine-Tuning (SFT, 269K
+                                                         chain-of-thought supervision enables the model to
+Samples)
+                                                         learn not just what to correct, but why certain edits
+We aggregate a diverse instruction-tuning set com-
+                                                         are warranted, thereby improving both correction
+prising 269K samples across multiple error cor-
+                                                         accuracy and interpretability.
+rection scenarios. As shown in Table 6, the data
+                                                         (3) Stage III: Reinforcement Learning from Pol-
+composition includes:
+                                                         icy Optimization
+• Chinese Spelling Check (CSC) : CSCD-                   For the Group Relative Policy Optimization
+  NS(Hu et al., 2022) (native-speaker errors),           (GRPO) phase, we allocate 20% of the augmented
+  WK271(Wang et al., 2018)+SIGHAN15(Tseng                training data for policy learning. This split ensures
+  et al., 2015), representing character-level spelling   sufficient diversity for exploring correction strate-
+                                                    37360
+    Data Source Raw Count After Dedup & Filter           • PGT (BERT) (Wei et al., 2024): Prior
+    Wiki-zh-25       1,442,291           1,417,899
+    Wiki-zh-23        254,547                0             knowledge-guided teacher network that uses dis-
+    CCI2             4,021,572           3,306,931         tillation learning to reduce over-correction in
+    Lang8+HSK        1,568,885           1,176,870         PLM-based spelling correction models
+    Total            7,287,295           5,901,700
+    General:Correction = 8:2 (4,707,480:1,176,870)
+                                                         (2) Sequence-to-Sequence GEC Models:
+Table 7: Data processing statistics for the CPT phase.
+                                                         • BART(Lewis et al., 2020): Denoising autoen-
+                                                           coder adapted for Chinese GEC
+gies while reserving the majority of data for super-
+vised pre-training. For each sentence, we generate       • HW-CGEC (Su et al., 2023): Huawei’s CGEC
+N = 8 candidate corrections using nucleus sam-             system that won first place in NLPCC2023
+pling (temperature T = 1.0). This multi-candidate          shared task. The system employs BART-
+setup allows the model to explore different correc-        based sequence-to-sequence architecture en-
+tion strategies while being guided by the Efficiency-      hanced with data augmentation and curriculum
+Aware Reward (EAR) signal, which explicitly pe-            learning strategies.
+nalizes unnecessary edits while rewarding valid
+                                                         • ScholarGEC-14B (Kong et al., 2025): Large-
+corrections. The 80-20 split between SFT and RL
+                                                           scale (14B parameters) generative model specif-
+phases ensures that the model first acquires solid
+                                                           ically trained for Chinese academic writing cor-
+correction capabilities through supervised learning
+                                                           rection
+before refining its policy through reinforcement
+learning.                                                • ChineseErrorCorrect3-4B (CEC3) (Tian et al.,
+(4) Evaluation Datasets                                    2025): State-of-the-art 4B parameter model
+We evaluate our model on two benchmarks repre-             trained on extensive Chinese correction corpora
+senting different aspects of Chinese text correction:
+                                                         (3) General Large Language Models:
+• NACGEC (Ma et al., 2022): A native-speaker
+  grammatical error correction benchmark con-            • GPT-4: We evaluate OpenAI’s GPT-4(Achiam
+  taining 5,869 test sentences spanning news ar-           et al., 2023) using few-shot prompting with 3
+  ticles, essays, and social media posts. Errors           correction examples
+  include word choice, grammar, redundancy, miss-
+  ing words, and word order issues.                      C    Evaluation Metrics
+
+• CSCD (Hu et al., 2022): A Chinese spelling             For Grammatical Error Correction (GEC): We
+  check dataset with 5000 test sentences containing      adopt the widely-used ChERRANT (Chinese ER-
+  naturally occurring character-level errors.            RANT) scorer (Zhang et al., 2023), a character-
+                                                         level evaluation toolkit adapted from the ERRANT
+                                                         framework for Chinese. ChERRANT performs
+B     Baseline Models                                    character-level alignment between system outputs
+We compare CSRP against representative models            and gold-standard references, which alleviates eval-
+from three categories:                                   uation inaccuracies caused by word segmentation
+(1) Discriminative/PLM-based Approaches:                 errors in Chinese. We report three key metrics:
+
+• BERT (Tan et al., 2020): Pre-trained bidirec-          • Precision (P): Proportion of system-proposed
+  tional encoder fine-tuned on correction tasks us-        edits that match the reference corrections
+  ing masked language modeling
+                                                         • Recall (R): Proportion of gold-standard errors
+• SoftMask (Zhang et al., 2020): Employs soft-             that are successfully detected and corrected
+  masking mechanism to detect and correct errors
+                                                         • F0.5 Score: Weighted harmonic mean that priori-
+• SMBERT (Li et al., 2021): Spelling correction            tizes precision over recall with a 2.5:1 ratio
+  model with semantic matching
+                                                         We prioritize F0.5 as the primary metric because it
+• MDCSpell+ARM (Liu et al., 2024): Multi-task            aligns with the minimal-editing principle in native-
+  learning approach with auxiliary reading module        speaker correction: false positives (over-correction)
+                                                     37361
+are more detrimental than false negatives (under-       E.1    Rationale Generation Framework
+correction), as they introduce unintended changes       We employ Qwen-Plus to distill explicit reasoning
+to originally correct text. The F0.5 score is com-      paths for each correction example. The rationale
+puted as:                                               generation follows a structured three-component
+                                                        format:
+                                 P ·R
+         F0.5 = (1 + 0.52 )                      (7)
+                              0.52 · P + R              • Error Type Identification: Classify the er-
+                                                          ror into predefined categories (spelling errors,
+For Chinese Spelling Check (CSC): Follow-                 word collocation errors, part-of-speech errors,
+ing standard CSC evaluation protocols (Hu et al.,         word order errors, missing/redundant compo-
+2022), we report character-level Correction F1            nents, connective word misuse, ambiguous ref-
+score, which measures the model’s ability to both         erence, semantic-logical inconsistency, or no er-
+detect error positions and provide correct replace-       ror).
+ments. This metric requires exact character-level
+matches for a correction to be counted as correct.      • Correction Justification: Explain why the iden-
+                                                          tified text is erroneous and how the correction
+D    Implementation Details                               addresses the issue.
+
+                                                        • Corrected Output: Provide the final corrected
+Phase I (CPT): We train for 3 epochs over the
+                                                          sentence.
+5.9M sample corpus with a learning rate of 1 ×
+10−4 , using a cosine annealing schedule with 10%       E.2    Prompting Strategy
+warmup steps. We use a per-device batch size of 4
+                                                        For each error-correction pair (S, G) in our training
+with 4 gradient accumulation steps. This phase is
+                                                        corpus, we query Qwen-Plus with a carefully de-
+implemented using LLaMAFactory.
+                                                        signed instruction. The prompt instructs the model
+Phase II (SFT): We train for 3 epochs with a learn-
+                                                        to act as a professional correction expert, system-
+ing rate of 1×10−4 , using a cosine annealing sched-
+                                                        atically analyzing input sentences and identifying
+ule with 10% warmup steps. We use a per-device
+                                                        error types from predefined categories.
+batch size of 8 with 8 gradient accumulation steps.
+                                                           The model responds in the following structured
+This phase is implemented using LLaMAFactory.
+                                                        format:
+Phase III (GRPO): We employ group relative pol-
+icy optimization with a group size of N = 8 candi-      <think>
+dates per prompt. The KL divergence coefficient is      Error Type: [error_category]
+set to β = 0.01 to prevent the policy from deviating    Correction Rationale: [detailed_explanation]
+too far from the SFT initialization. The learning       </think>
+rate is 1 × 10−5 with a cosine annealing schedule       [corrected_sentence]
+and 10% warmup steps, and we train for 8 epochs         E.3    Illustrative Example
+with a per-device batch size of 32 and 2 gradient ac-
+cumulation steps. This phase is implemented using       To demonstrate the CoT construction process, we
+the TRL (Transformer Reinforcement Learning)            present a concrete example. The source sentence
+library.                                                contains a spelling error where visually similar
+                                                        characters are confused.
+   All training is conducted on 4×NVIDIA H800
+                                                        Input (Source Sentence):
+(80GB) GPUs using DeepSpeed ZeRO-3 optimiza-
+tion with mixed-precision (bfloat16) training.                我今天吃了一个平果。 (Literal: “I
+                                                              today ate one ping-guo.”; Intended: “I
+E   Chain-of-Thought Data Construction                        ate an apple today.”)
+
+To enhance the model’s interpretability and rea-        Generated CoT Rationale (from Qwen-Plus):
+soning capabilities, we augment our training data             <think>
+with structured Chain-of-Thought (CoT) rationales.
+                                                              Error Type: Spelling error (visually similar char-
+This section describes the methodology for con-               acters)
+structing reasoning-augmented supervision signals             Correction Rationale: The original sentence
+using Qwen-Plus as the teacher model.                         uses “平果” (ping-guo) which should be “苹果”
+
+                                                   37362
+      (apple). The characters “平” (flat/level) and “苹”            After applying these quality filters, we ob-
+      (apple [character]) are visually similar in their        tain approximately 314K high-quality reasoning-
+      left radical component, leading to the spelling er-
+      ror. “平果” is not a valid lexical item in modern          augmented samples for Supervised Fine-Tuning
+      Chinese, whereas “苹果” is the standard term for           (SFT). This CoT supervision enables the model
+      the fruit “apple.” The correction uses the proper        to develop transparent, principle-based correction
+      character form to eliminate ambiguity.
+                                                               strategies rather than opaque pattern matching,
+      </think>
+                                                               contributing to both performance gains and inter-
+      我今天吃了一个苹果。
+                                                               pretability improvements demonstrated in our main
+      (Translation: “I ate an apple today.”)
+                                                               results.
+   This rationale explicitly identifies the error type
+(spelling error caused by visual similarity between            F     Error Type Examples
+character components), explains the linguistic con-            This section presents representative examples for
+sequence (invalid vs. valid lexical item), and pro-            each of the nine error categories used in our Chain-
+vides the corrected output. Such structured reason-            of-Thought (CoT) rationale generation. All exam-
+ing guides the student model to learn not only what            ples are drawn from real-world Chinese text cor-
+to correct but also why certain edits are linguisti-           rection scenarios and illustrate the linguistic phe-
+cally necessary.                                               nomena that our model is trained to identify and
+E.4    Data Processing Pipeline                                correct.
+The complete CoT data construction pipeline con-               F.1   Spelling Error
+sists of four stages:                                          Spelling errors arise when characters are incor-
+  1. Sampling: Extract the source sentence S                   rectly substituted due to phonetic similarity (ho-
+     from our correction corpus.                               mophones) or visual similarity (glyph-level confu-
+                                                               sion).
+  2. Rationale Generation: Query Qwen-Plus                     Example 1 – Visual Similarity:
+     with the instruction template and source sen-
+     tence, obtaining a structured response R con-             • Source: 我今天吃了一个平果。
+     taining error analysis and correction.
+                                                               • Error: 平果 → 苹果 (visual similarity between
+  3. Validation: Verify that: (a) the generated ra-              平 and 苹)
+     tionale follows the prescribed format, (b) the
+     corrected output matches or is semantically               • Corrected: 我今天吃了一个苹果。
+     equivalent to the gold reference G, and (c) the
+                                                               Example 2 – Phonetic Similarity:
+     explanation is linguistically sound and non-
+     trivial.                                                  • Source: 他在也不想见到她了。
+  4. Integration: Integrate valid rationales into              • Error: 在 → 再 (homophone confusion; both
+     the training data, forming triplets (S, R, G)               pronounced “zài”)
+     where R encodes the diagnostic reasoning
+     path.                                                     • Corrected: 他再也不想见到她了。
+
+E.5    Quality Control                                         F.2   Word Collocation Error
+To ensure high-quality rationales, we implement                Collocation errors occur when word combinations
+three filtering mechanisms:                                    violate conventional or idiomatic usage patterns in
+                                                               Chinese.
+• Format Compliance:             Discard samples
+                                                               Example:
+  where the output does not adhere to the
+  <think>...<\think> structure or lacks clear                  • Source: 他对这个问题进行了深厚的研究。
+  error type and rationale fields.
+                                                               • Error: 深厚的研究 is a non-idiomatic colloca-
+• Explanation Quality: Filter out generic or tauto-              tion
+  logical explanations (e.g., “The original sentence
+  has errors, the corrected sentence fixes them”)              • Corrected: 他对这个问题进行了深入的研
+  that provide no linguistic insight.                            究。
+                                                            37363
+F.3 Part-of-Speech Error                             F.7   Connective Word Misuse
+Part-of-speech errors arise when a lexical item is   Connective misuse errors involve violations of
+used in an inappropriate syntactic category.         discourse-level conjunction conventions.
+Example:                                             Example:
+
+• Source: 他对这件事情的看法很不同意。                             • Source: 虽然天气很冷，但是他还是坚持锻
+                                                       炼。
+• Error: 不同意 (verb) is incorrectly used as an
+  adjective                                          • Error: Redundant use of paired concessive con-
+                                                       nectives
+• Corrected: 他对这件事情的看法很不同。
+                                                     • Corrected: 虽然天气很冷，他还是坚持锻
+F.4 Word Order Error                                   炼。
+Word order errors involve incorrect constituent
+sequencing that violates Chinese syntactic con-      F.8   Ambiguous Reference
+straints.                                            Ambiguous reference errors occur when referential
+Example:                                             expressions lack clear antecedents.
+                                                     Example:
+• Source: 我把作业完成了已经。
+                                                     • Source: 小明和小红去看电影，他很喜欢这
+• Error: The aspectual adverb 已经 is placed after       部电影。
+  the verb phrase
+                                                     • Error: The pronoun 他 has an unclear an-
+• Corrected: 我已经把作业完成了。                                tecedent
+
+F.5 Missing Component                                • Corrected: 小明和小红去看电影，小明很喜
+Missing component errors occur when obligatory         欢这部电影。
+syntactic elements are absent, resulting in incom-
+plete or ill-formed sentences.                       F.9   Semantic-Logical Inconsistency
+Example:                                             Semantic-logical errors involve violations of real-
+                                                     world knowledge or selectional restrictions.
+• Source: 通过这次会议，使我们了解了情
+                                                     Example:
+  况。
+                                                     • Source: 这个盲人用眼睛仔细地观察着周围
+• Error: The sentence lacks a syntactic subject
+                                                       的环境。
+  due to an improper causative construction
+                                                     • Error: Logical contradiction between the sub-
+• Corrected: 通过这次会议，我们了解了情
+                                                       ject and the action
+  况。
+                                                     • Corrected: 这个盲人仔细地感受着周围的环
+F.6 Redundant Component
+                                                       境。
+Redundancy errors involve semantically overlap-
+ping elements that should be eliminated.             G Faithfulness and Reliability of Distilled
+Example:                                               Chain-of-Thought
+
+• Source: 他是一个很有天赋的有才华的人。                            To explicitly address the reliability of the rationales
+                                                     distilled from the teacher model and to ensure they
+• Error: 有天赋的 and 有才华的 are semanti-                  do not introduce hallucinatory explanations, we
+  cally redundant                                    expanded our double-blind human evaluation post-
+                                                     metareview to systematically assess CoT faithful-
+• Corrected: 他是一个很有天赋的人。                             ness.
+                                                 37364
+G.1 Human Evaluation Setup and Agreement                   CoT phase equip the model with the necessary di-
+    Metrics                                                agnostic capability to handle genuinely complex,
+We randomly sampled 1,000 instances from our               multi-span errors, rather than merely memorizing
+distilled CoT dataset. Three PhD annotators with           shallow surface mapping patterns.
+expertise in Chinese linguistics independently eval-       G.3   Summary
+uated the rationales. The evaluation focused on
+                                                           These nine error categories cover the major gram-
+three fine-grained sub-dimensions:
+                                                           matical and semantic phenomena in Chinese text
+   • Diagnostic_Depth: Whether the rationale ac-           correction. By explicitly modeling these error types
+     curately identifies the root cause of the gram-       through Chain-of-Thought rationales, our model
+     matical or spelling error.                            learns not only to generate corrections, but also
+                                                           to provide linguistically grounded explanations for
+   • Information_Integrity: Whether the expla-             why a particular correction is warranted.
+     nation is logically complete and avoids hallu-
+     cinating non-existent linguistic rules.
+
+   • Span_Consistency: Whether the localized
+     error span strictly matches the proposed cor-
+     rection.
+
+   A rationale was considered “Faithful” (labeled
+as 1) if it successfully passed these criteria, and
+“Unfaithful” (labeled as 0) otherwise. The inter-
+annotator agreement metrics demonstrate high con-
+sistency among the experts, as shown in Table 8.
+
+             Metric                Score
+             Semantic Agreement    95.2%
+             Average Pairwise κ     0.81
+
+Table 8: Human evaluation metrics on 1,000 sampled
+CoT rationales. Semantic Agreement denotes the pro-
+portion of samples reaching a majority consensus (≥ 2/3
+labeled as Faithful). The Average Pairwise Cohen’s κ of
+0.81 indicates almost perfect inter-annotator agreement.
+
+  Of the 1,000 samples, 95.2% reached a majority
+consensus as being faithful. To facilitate future re-
+search and transparency, we have open-sourced this
+annotated dataset along with the automated metric
+calculation scripts in our anonymous repository.
+
+G.2 Impact on Complex Edits
+Beyond human evaluation, we empirically verified
+the effectiveness of these faithful rationales on com-
+plex grammatical errors. We isolated a challeng-
+ing subset of multi-span edits requiring substantial
+rewriting.
+   On this complex subset, the full CSRP model
+maintains a Recall of 31.2%, significantly outper-
+forming the SFT-only baseline (which lacks ex-
+plicit CoT reasoning optimization), which degrades
+to a Recall of 24.5%. This confirms that the ex-
+plicit, faithful reasoning paths distilled during the
+                                                      37365
+

@@ -1,0 +1,440 @@
+{
+  "lexical-syntax": {
+    "status": "search-incomplete",
+    "retrieval_date": "2026-10-14",
+    "scope": "Lexical and syntactic contributions explaining generated language differences; distinguish human perception and training mechanism",
+    "queries": [
+      "\"Do LLMs write like humans\" \"grammatical\" PNAS",
+      "site:aclanthology.org Chinese generated human text syntactic linguistic analysis",
+      "site:arxiv.org Chinese LLM human lexical syntactic style analysis",
+      "\"2422455122\" \"supplementary\" pdf",
+      "site:aclanthology.org Chinese \"linguistic\" \"AI-generated\" syntax",
+      "site:arxiv.org \"Chinese\" \"syntactic\" \"human-written\""
+    ],
+    "indices": [
+      "ACL Anthology indexed search",
+      "arXiv indexed search",
+      "PNAS direct publisher"
+    ],
+    "pagination": "not exhaustive; web search returns top results only, no total hits reported",
+    "counts": {
+      "queries": 6,
+      "key_papers_deep_read": 3,
+      "strict_L2_complete": 2,
+      "main_text_read_but_supplement_unresolved": 1,
+      "additional_named_candidates": 12
+    },
+    "papers": [
+      {
+        "id": "2025.acl-long.443",
+        "url": "https://aclanthology.org/2025.acl-long.443.pdf",
+        "title": "Comparing LLM-generated and human-authored news text using formal syntactic theory",
+        "version": "ACL2025 final pp9041-9060",
+        "level": "L2",
+        "anchors": {
+          "method": "§3 pp9042-9043: HPSG/ERG lexical types, morphological rules, syntactic constructions; ACE parser; normalize distributions",
+          "protocol": "§4 p9043: 6 pre-Oct2023 models; NYT Oct2023-Jan2024 headlines + first3 words; WSJ/Wikipedia comparisons",
+          "result": "§5.2 p9047: construction Shannon H human3.342 vs LLM3.221-3.284; lexical-type result reverses except Falcon",
+          "author_variance": "§5.1.5 pp9046-9047 Fig6-7: 12 authors >100 sentences; human-human variance exceeds human-LLM; balanced subsampling check footnote16",
+          "examples": "§6.1 Table4 p9048: humans more participial clauses1736 vs meanLLM1116, adjective coordination390 vs625; counts samples25k sentences",
+          "appendices": "AppendixA Table7 p9054 construction definitions; B Tables8-10 cosine; C p9052/permutation10000 p<.01 diversity; D pp9057-9060 FDR eliminates individual-type significance",
+          "limits": "Limitations p9050: prompt/sample/genre effects; only English due precision grammar coverage"
+        },
+        "claims": "Interpretable structural difference contribution already exists; not reader judgement or demonstrated causal training mechanism; aggregate diversity survives test but specific frequency comparisons do not survive FDR",
+        "counterexamples": [
+          "LLM lexical-type diversity can exceed humans",
+          "Humans can be more mutually different than human-LLM",
+          "Participial direction reverses versus PNAS in this dataset"
+        ]
+      },
+      {
+        "id": "pnas.2422455122",
+        "url": "https://www.pnas.org/doi/10.1073/pnas.2422455122",
+        "arxiv": "https://arxiv.org/abs/2410.16107v2",
+        "version": "PNAS122(8)e2422455122 published2025-02-18; arxivv2 revised2025-08-21",
+        "level": "main-text verified; strictL2 unresolved due SI access",
+        "anchors": {
+          "method": "Materials and Methods: human500wordchunk continuation matchedstyle tone diction; 66Biber features; pairedWilcoxon Bonferroni",
+          "sample": "HAP-E8290 and CAP9615 sources all6models outputs after refusals/short exclusions;6/8registers; M4transfer check",
+          "result": "Results Differences in Style and Vocabulary Fig3: GPT4o participial5.3x d1.38; that-subject2.6x; nominalization2.1x; phrasecoord1.9x; Table1 vocabulary bias",
+          "mechanism": "Discussion: Llama base-vs-instruct consistent with instruction-tuning role; exact proprietary process undocumented",
+          "perception": "Discussion argues misalignment with genre; no direct reader identification or discomfort experiment",
+          "appendix_unresolved": "SI Appendix TableS4 feature inventory S5-S6 rates/effects S7-S8 vocabulary S9-S12 transfer; official105/133 links and guessed .sapp.pdf all internal errors"
+        },
+        "claims": "Strong direct prior contribution for genre-conditioned grammatical/lexical style; do not equate classifier source discrimination to reader perceived AI flavor or use mechanism inference as controlled causal finding"
+      },
+      {
+        "id": "2025.ccl-1.64",
+        "url": "https://aclanthology.org/2025.ccl-1.64.pdf",
+        "version": "CCL2025pp842-851",
+        "title": "Linguistic Differences between AI and Human Comments in Weibo: Detect AI-Generated Text through Stylometric Features",
+        "level": "L2",
+        "anchors": {
+          "method": "§2.1 p843 publiclydisclosedWeiboBots; Jan-Dec2024;417361human46021AIcomments; balancedsubset apparent inconsistency18337+18337vs33674 human",
+          "features": "§2.2 Table1 pp844-845:34features lexical lengths/variation, stopword negation degreeadverb tonedword connectors errors symbols emotions",
+          "results": "§3.1 Fig2-3 pp845-847: AIlonger stopwordpref stronger affection; humans more @/emoji",
+          "classifier": "§3.2 Table2 p847F1.918; random8:2sample split; triggered FN5.26%, voluntary11.94%; botpersona/assistants variable performance",
+          "importance": "§3.3 p850 attentionweights emotion strongest lexicalstructure next punctuationlow",
+          "limits": "No standalone Limitations/appendix; §3.2 p848 dynamicfeaturelibrary; our inference task/persona/confounding and attentionweight not humanperception explanation"
+        },
+        "claims": "Chinese descriptive evidence exists, although primary aim is detection; no experimental reader measure, no syntactic formal grammar, no training causal isolation"
+      }
+    ],
+    "candidates_not_fulltext_verified": [
+      "2026.acl-long.1803 More Aligned, Less Diverse? https://aclanthology.org/2026.acl-long.1803/",
+      "arxiv2606.04177 A Systematic Analysis of Linguistic Features in AI-Generated Text Detection Across Domains and Models",
+      "2025.quasy-1 lexical economy Classical/Modern/ChatGPT Chinese; specific paperID unresolved",
+      "2026.eacl-long.307 Explaining Generalization of AI-Generated Text Detectors Through Linguistic Analysis",
+      "2026.lrec-1 CLASE Chinese Legalese stylistic evaluation; specific paperID unresolved",
+      "2025.lm4dh-1.4 Like a Human? Linguistic Analysis of Scientific Texts",
+      "arxiv2506.09021 human/LLM proofreading L2 lexical/syntax",
+      "COLING2025 Juzek/Ward Why does ChatGPT delve so much?",
+      "Muñoz-Ortiz etal2024 Contrasting Linguistic Patterns in Human and LLM-generated News Text",
+      "Sardinha2024 Biber multidimensional style analysis",
+      "Shaibetal2024 POS syntactic template repetition",
+      "Markeyetal2024 Dense and disconnected WritingCommunication41 571-600"
+    ],
+    "unresolved": [
+      "PNASSI",
+      "ACL2026formalgrammarfollowup not read due3paperbudget",
+      "Chinese lexicaleconomy and legalese candidates not read",
+      "Forwardcitationtracking incomplete; no novelty absence claims"
+    ]
+  },
+  "discourse": {
+    "status": "search-incomplete",
+    "scope": "篇章与修辞结构，只读文献核查，无实验",
+    "fulltexts": 3,
+    "versions": [
+      "ACL2024 Threads of Subtlety published PDF 26 pages",
+      "AAAI2026 Align to Structure published PDF 10 pages plus arxiv supplement 16 pages",
+      "QUDsim COLM2025 arxiv current PDF 24 pages"
+    ],
+    "queries": [
+      "AI-generated discourse human linguistic differences study",
+      "Threads of Subtlety citing discourse",
+      "Align to Structure structural information diversity human evaluation",
+      "QUDsim 2026",
+      "Threads of Subtlety discourse with index exclusions",
+      "Align to Structure github",
+      "Unlocking Structure Measuring PDD discourse coherence",
+      "QUDsim cited discourse",
+      "Threads of Subtlety Detecting syntax"
+    ],
+    "coverage": {
+      "indexes": "General web search; publisher ACL/AAAI and arxiv fulltext; no complete citation-index paging",
+      "returned_results": "Search tool did not expose total match counts; inspected returned first pages only",
+      "tracing": "Backward QUDsim -> Kim2024, Shaib2024, Liu2024 PDD; forward Kim2024 -> QUDsim and Align to Structure confirmed by their fulltexts"
+    },
+    "papers": [
+      {
+        "title": "Threads of Subtlety",
+        "url": "https://aclanthology.org/2024.acl-long.298.pdf",
+        "method": "RST parse -> recursive hypergraph -> motif frequency/depth features, MF-IDF-selected 207 motifs",
+        "anchors": "§2-4 pp5451-5454; §5.1 Table3 p5455; §5.2 Fig7 pp5456-5457; §7 p5457; AppA p5462; AppD pp5464-5467; AppH pp5469-5470",
+        "results": "Longformer detection F1 OOD .74->.82; paraphrased OOD .60->.62. Shows domain-related structural features; paraphrase affects lower structure more.",
+        "limits": "Parser uncertainty and limited motif size; source detection rather than perceived AI-ness or aversion; no causal reader intervention"
+      },
+      {
+        "title": "Align to Structure",
+        "url": "https://ojs.aaai.org/index.php/AAAI/article/view/41085/45046",
+        "supplement": "https://arxiv.org/pdf/2504.03622",
+        "method": "PPO/RLAIF: Qwen72B surface evaluator OR Longformer authorship reward with RST motifs; dense motif rewards; Qwen2-1.5B policy",
+        "anchors": "§3 pp37521-37523; §4.1-4.4 pp37523-37526; Fig5 p37524; Table1 Fig6 Fig7 p37525; arxiv AppA-F pdfpp8-13",
+        "results": "Generated essay quality uses GPT4o judge on 1000 prompts, 700 tokens; long summary ROUGE improves; human evaluator validation only ASAP pre-existing essays r .37-.47",
+        "limits": "No generated-text human AI-feeling/aversion endpoint; chunks about400-512 tokens restrict global RST; narrow formal English essays/small policy; no separately named Limitations section"
+      },
+      {
+        "title": "QUDsim",
+        "url": "https://arxiv.org/pdf/2504.09373",
+        "method": "Questions Under Discussion, abstract content-specific entities; bidirectional answerability aligns segments and identifies consecutive discourse templates",
+        "anchors": "§2 pdfpp3-4; §3-4 pp4-5; §5 pp5-7 Tables2-4; §6-7 pp7-10 Figs4-5 Table5; Limitations p10; AppB-C pp14-16; AppD1 pp16-17; AppE p17 Table7-8",
+        "results": "90 generated+10 human documents in 3 domains; GPT4o/Claude3.5/Gemini1.5. Human alignment study 6 linguistics students; overall segment alignment F1 .38; structures more similar among models than with humans; no editing intervention",
+        "limits": "Flat QUD rather than hierarchical; small and length-imbalanced human sample; human study answers QUDs, not AI-feeling or dislike"
+      }
+    ],
+    "unresolved": [
+      "PDD NAACL2024 candidate discovered via QUDsim backward reference; not fully verified this round",
+      "Comparing the Humanness ACMComputSurveys2026 taxonomy candidate, fulltext not verified",
+      "Forward citation tracking not exhaustive; no two no-new-candidate rounds"
+    ],
+    "judgment": "词法/句法/章法是整理层次，篇章层明确已有直接先例，连结构奖励RL训练也已有；不能仅凭三维分类声称方法或机制创新。这些论文不能把来源检测、结构同质性、机器质量评分等同为真人AI味/不适。"
+  },
+  "perception": {
+    "status": "search-incomplete",
+    "date": "2026-10-14",
+    "scope": "Human origin perception versus preference and RLHF mechanism; read-only bounded review",
+    "search_surfaces": [
+      "English human heuristics and source-perception",
+      "RLHF diversity",
+      "Chinese AI-flavor and linguistic human-perception",
+      "lexical LHF mechanism exact title"
+    ],
+    "index": "web search with primary full-text hosts PMC, arXiv, ACL Anthology, OpenReview",
+    "pagination": "Not exhaustive; no second independent index or full forward citation pass",
+    "deep_reads": 3,
+    "papers": [
+      {
+        "title": "Human heuristics for AI-generated language are flawed",
+        "version": "PNAS 2023 doi:10.1073/pnas.2208839120",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10089155/",
+        "status": "main methods-results-limitations read; SI inaccessible, claim verification incomplete under strict L2",
+        "anchors": [
+          "Results Table 1",
+          "Results Fig. 2",
+          "Methods: Predicting Responses and Optimizing Self-Presentations",
+          "Methods: Generating Language Optimized for Perceived Humanity",
+          "Participant Recruitment",
+          "Limitations and Ethics Statement"
+        ],
+        "scope": "English Airbnb, Guru, OkCupid self-presentations; GPT-2 774M and GPT-3 13B fine-tuned on domain profiles; 4600 US participants, separate 1300 cue annotators",
+        "claims": [
+          "Table 1 distinguishes cues of perceived AI origin from cues of actual source; many cues misalign",
+          "Optimized candidate selection increases rated-human proportion from 51.6% regular AI to 65.7%; human text 51.7%"
+        ],
+        "causal_limit": "Whole-text selection with classifiers, not randomized isolated pronoun/family-word manipulation",
+        "outcomes": {
+          "origin_judgment": true,
+          "reader_preference": false,
+          "discomfort": false,
+          "RL_training_cause": false
+        },
+        "unresolved": "Supplement downloaded via PMC link hits reCAPTCHA; PNAS SI direct link internal error"
+      },
+      {
+        "title": "Is Human-Like Text Liked by Humans? Multilingual Human Detection and Preference Against AI",
+        "version": "ACL 2026 pp.14043-14076",
+        "url": "https://aclanthology.org/2026.acl-long.639.pdf",
+        "local_fulltext": "/private/tmp/human-preference.pdf",
+        "local_text": "/private/tmp/human-preference.txt",
+        "status": "methods, results, limitations and relevant Chinese appendices verified",
+        "anchors": [
+          "pp.14044-14046 §2 Case Study / Table 2 setups",
+          "p.14047 §3.6 Distinguishable Factors",
+          "pp.14048-14049 §4 bundled improved-prompt evaluation",
+          "pp.14049-14051 §5 Preference/Fig.4",
+          "pp.14051-14052 Limitations",
+          "pp.14062-14064 Appendix D.2 Chinese",
+          "p.14068 Appendix E.2 Chinese",
+          "p.14072 Appendix E.10 subjectivity",
+          "pp.14072 and 14076 Appendix G preference",
+          "p.14074 Table 8 Chinese prompt pairs"
+        ],
+        "scope": "19 native NLP expert annotators, 16 datasets, 9 languages/domains, 11 LLMs in introduction. Chinese Zhihu QA, school essays, government reports; GPT-4o/Qwen-turbo for QA, Claude3.5/GLM4-9B essay improved corpus, GPT4o/Baichuan2/ChatGLM3 reports",
+        "claims": [
+          "Experts cite structure, connecting phrases, formatting, emotion, cultural grounding and personal experience as source cues",
+          "§4 modifies multiple cues simultaneously and repeats detection with same annotators; average declines 87.6 to 72.5 on selected datasets",
+          "Chinese preferences vary markedly by evaluator; identifying source does not determine liking"
+        ],
+        "causal_limit": "Bundled prompts regenerate whole texts, evaluators adapt; not isolated cue effect or population average. Human-data conversion and information-access disparities may create formatting/content cues",
+        "outcomes": {
+          "origin_judgment": true,
+          "reader_preference": true,
+          "discomfort": "qualitative language only, no independent outcome",
+          "RL_training_cause": false
+        },
+        "unresolved": "Appendix D.2 inconsistently refers to setting numbers; prefer Table 2 definitions. No population inference from 19 experts"
+      },
+      {
+        "title": "Understanding the Effects of RLHF on LLM Generalisation and Diversity",
+        "version": "arXiv:2310.06452v3 19 Feb 2024",
+        "url": "https://arxiv.org/html/2310.06452v3",
+        "status": "methods-results-limitations and relevant evaluation/training appendix anchors read",
+        "anchors": [
+          "§3 Models and PPO",
+          "§4 datasets",
+          "§5.2 diversity metrics",
+          "§6.2 diversity",
+          "Appendix A limitations",
+          "Appendix D.1 proxy validation",
+          "Appendix J.4 OPT diversity"
+        ],
+        "scope": "LLaMA7B, OPT scale replication; TLDR/CNN-DailyMail summarization and AlpacaFarm instruction following; existing human preference training datasets, GPT4 evaluator",
+        "claims": [
+          "PPO-trained summarization models show lower ngram/semantic diversity than SFT",
+          "§6.2 initial instruction following diversity experiments found no meaningful differences; length/metric suitability limitations",
+          "NLI logical diversity did not show meaningful model differences"
+        ],
+        "causal_limit": "Controlled training-stage evidence of measured diversity changes within setting; no direct human AI-flavor outcome or theoretical explanation; cannot generalize as RLHF causes all AI-flavor",
+        "outcomes": {
+          "origin_judgment": false,
+          "reader_preference": "GPT4 proxy",
+          "discomfort": false,
+          "RL_training_cause": "training-stage contrast of diversity, not perceived AI flavor"
+        }
+      }
+    ],
+    "candidates_only": [
+      {
+        "title": "How Learning from Human Feedback Influences the Lexical Choices of LLMs",
+        "url": "https://openreview.net/pdf?id=CT6IVZsrBe",
+        "status": "OpenReview challenge; search exposes first page only, unresolved"
+      },
+      {
+        "title": "Detection of AI versus human-authored narratives: individual versus group aesthetic appreciation",
+        "url": "https://www.nature.com/articles/s41599-026-07289-7",
+        "status": "candidate only"
+      },
+      {
+        "title": "Implicit Perception of Differences between NLP-Produced and Human-Produced Language in the Mentalizing Network",
+        "url": "https://advanced.onlinelibrary.wiley.com/doi/10.1002/advs.202203990",
+        "status": "candidate only"
+      },
+      {
+        "title": "Comprehending semantic and syntactic anomalies in text attributed to an LLM versus a human: An ERP study",
+        "url": "https://www.cambridge.org/core/journals/applied-psycholinguistics/article/DD2C85765505375F40AB2636AB120727",
+        "status": "candidate only; source-label attribution differs from detecting source from cues"
+      }
+    ],
+    "allowed_conclusion": "Prior work already covers lexical and discourse cues, source perception, and preference separately. Merely listing lexical/syntactic/discourse AI features is not a demonstrated novelty contribution. The exact independent causal role, cross-genre Chinese generalization, and discomfort outcome remain unresolved by the three reviewed works, not established literature gaps."
+  },
+  "primary": {
+    "date": "2026-10-14",
+    "status": "search-incomplete",
+    "scope": "解释AI味的既有语言差异、读者感知、训练机制；分析词法/句法/章法分类是否足以创新。只调研，未采用实验方案。",
+    "budget": "约12分钟的首轮检索与独立核查；未作穷尽检索",
+    "indexes": [
+      "ACL Anthology",
+      "arXiv",
+      "PNAS/AAAI/其他出版方一手全文；通用网络检索辅助发现"
+    ],
+    "pagination": "只检查返回结果；检索工具未提供完整命中总数；未完成引用索引分页及两轮无新增关键候选",
+    "queries": [
+      "AI generated text linguistic features lexical syntactic discourse Chinese human perception AI味 研究",
+      "Do LLMs write like humans grammatical rhetorical styles",
+      "AI味 句法 论文",
+      "human lexical syntactic discourse LLM linguistic comparison",
+      "Linguistic features of AI mis/disinformation and the detection limits of LLMs",
+      "AI味 人类 实验 语言 论文",
+      "Chinese AI-generated linguistic human perception syntax discourse",
+      "linguistic cues perceived AI-generated text human experiment",
+      "Comparing the Humanness of Machine-Generated and Human-Authored Text arxiv pdf",
+      "AI味 新闻评论 词汇 句法",
+      "AI-generated lexical syntactic discourse human evaluation Chinese",
+      "Is Human-Like Text Liked by Humans syntax structure preference",
+      "杨奇光 张宇 AI味 新闻评论",
+      "AI味 语态 杨奇光",
+      "AI味 词法 句法 章法",
+      "Human heuristics AI-generated language PNAS",
+      "Why Does ChatGPT Delve paper",
+      "How Learning from Human Feedback Influences the Lexical Choices arxiv",
+      "AI味 句法 对照实验 论文",
+      "LLM syntactic templates Shaib 2024"
+    ],
+    "papers": [
+      {
+        "id": "2023.ccl-1.46",
+        "url": "https://aclanthology.org/2023.ccl-1.46.pdf",
+        "status": "methods/results/discussion/limitations verified; Latin and digit PDF extraction garbled, avoid relying on garbled values",
+        "method": "§2.2–2.3 pp524–525：HC3中文开放域回答、CoreNLP/CTAP；五组特征，含词汇、句法、语篇凝聚",
+        "results": "§4.1–4.5 pp526–532：长词、句长变异、并列短语、句法树、依存距离、指称重复与关联词；Table6–8",
+        "limits": "§5 pp532–533：GPT3.5开放域问答；新模型/语域待测。没有真人不适终点，训练数据英语偏好为推测",
+        "independent_verification": "lexical_syntax_review核对§2.3、§4.4、§4.5；三层既有贡献判断一致；篇章凝聚不等于全部宏观章法"
+      },
+      {
+        "id": "2026.acl-long.639",
+        "url": "https://aclanthology.org/2026.acl-long.639.pdf",
+        "status": "primary and perception reviewer independently checked §2–5, Limitations, Chinese D2/E2/E10/G",
+        "judgment": "来源感知、中文模板结构及提示整包干预已有先例；专家样本、非独立线索操纵，偏好与来源感分开"
+      },
+      {
+        "id": "2508.01930v1",
+        "url": "https://arxiv.org/html/2508.01930v1",
+        "status": "main methods/results/limits and country appendix read; linked OSF additional supplement not checked",
+        "anchors": "§2 Base/Instruct有SFT/tool/safety共变；§3.1整篇抽样选高低词汇分，§3.3人类偏好；§5句法/风格混杂",
+        "judgment": "词汇偏好与后训练有关的间接机制证据；未进行实际LHF阶段随机干预；非中文、非不适评价"
+      }
+    ],
+    "unresolved_candidates": [
+      {
+        "title": "Comparing the Humanness of Machine-Generated and Human-Authored Text",
+        "url": "https://doi.org/10.1145/3806206",
+        "status": "官方检索片段有taxonomy；官方全文打开失败，不能以二手镜像判定全部重合"
+      },
+      {
+        "title": "生成式人工智能新闻生产的边界——基于AI新闻评论文本语态与幻觉风险的考察",
+        "url": "https://xwjd.ruc.edu.cn/kycg/xslw/da1709e4301c46808da7bdcf5dbeecff.htm",
+        "status": "大学官方摘要，全文未取；不能用来确认具体因果/效果"
+      },
+      {
+        "title": "Linguistic features of AI mis/disinformation and the detection limits of LLMs",
+        "url": "https://www.nature.com/articles/s41467-025-67145-1",
+        "status": "官方全文已定位，未完成相关附录核查；不用于核心创新判断"
+      },
+      {
+        "title": "A Systematic Analysis of Linguistic Features in AI-Generated Text Detection Across Domains and Models",
+        "url": "https://arxiv.org/html/2606.04177v1",
+        "status": "全文已定位，未深读"
+      },
+      {
+        "title": "More Aligned, Less Diverse?",
+        "url": "https://aclanthology.org/2026.acl-long.1803.pdf",
+        "status": "已发现后续句法研究，未深读"
+      }
+    ],
+    "execution": {
+      "experiments": 0,
+      "human_evaluations": 0,
+      "model_api_calls": 0,
+      "training": 0
+    },
+    "decision": "已有直接贡献，三维分类不是足够创新；候选贡献应围绕具体中文构式与感知关系，先补最直接文献再决定协议；不确认任何空白。"
+  },
+  "lexical-mechanism": {
+    "status": "bounded-fulltext-review; search-incomplete",
+    "date": "2026-10-14",
+    "papers": [
+      {
+        "title": "Why Does ChatGPT Delve So Much? Exploring the Sources of Lexical Overrepresentation in Large Language Models",
+        "url": "https://aclanthology.org/2025.coling-main.426.pdf",
+        "version": "COLING 2025 pp.6397-6411",
+        "read": "Full main text, methods/results/limitations in sections 4-7, relevant appendices B/C/D/E/F/G",
+        "anchors": [
+          "§2 pp.6398-99 operational corpus procedure",
+          "§3 pp.6399-6401 competing causes",
+          "§4 p.6401 candidate training data",
+          "§5 p.6402 Table 1 model contrast and explicit confounds",
+          "§6 pp.6402-6404 human preference experiment and limits",
+          "§7 pp.6404-05 causal speculation",
+          "Appendix B pp.6408-09 GPT4o and corpus comparison",
+          "Appendix C pp.6409-10 stimulus pairs",
+          "Appendix D p.6410 Llama3 comparison",
+          "Appendix E/F p.6410 interface and distractor results",
+          "Appendix G p.6411 English dialect frequencies"
+        ],
+        "scope": "Scientific English, PubMed biomedical abstracts; GPT3.5 generation; Llama2-7B Base vs Chat; 201 India-based Prolific participants",
+        "mechanism_contribution": "Enumerates competing training-data, fine-tuning, architecture, algorithms, priming, RLHF hypotheses; tests proxy corpora, same-family Base/Chat whole-text entropy and human choices. More than corpus-frequency description, but exploratory indirect mechanism evidence.",
+        "results": "Human preference overall critical items nonsignificant p=.174. Delve-initial subset disfavored focal-word versions p=.023; noninitial focal preference nonsignificant p=.651. 607 critical judgments retained.",
+        "limits": "Base/Chat differs in SFT+RLHF, entropy contrasts whole abstracts rather than only focal words; unknown actual training data. Forced word insertion can distort semantics. Unexpected exclusions and split subgroups leave low power. No actual RLHF intervention, source judgment, or discomfort measure. Dialect proxy data do not exclude actual worker effects.",
+        "claim_level": "Explanation attempt established; RLHF causal explanation not established"
+      },
+      {
+        "title": "Word Overuse and Alignment in Large Language Models: The Influence of Learning from Human Feedback",
+        "url": "https://arxiv.org/html/2508.01930v1",
+        "version": "arXiv2508.01930v1, 3 Aug 2025",
+        "read": "Complete main methods-results-discussion-limitations and Appendix 0.A",
+        "anchors": [
+          "§2 Base/Instruct procedure and explicit other-stage differences",
+          "§3.1 generation, filtering, LHF-score selected 30 pairs; 400 participants, 4039 retained ratings",
+          "§3.2 statistical specification",
+          "§3.3 preference result",
+          "§4 competing demographic/task explanations",
+          "§5 syntactic/stylistic confounds",
+          "Appendix 0.A recruited countries and excluded AI word list"
+        ],
+        "scope": "Llama3.2-3B Base/Instruct English PubMed abstract continuations; 400 Prolific recruits, 90% Africa and 10% Southeast Asia; 46.8% exclusion",
+        "mechanism_contribution": "Operational lemma/POS Base-Instruct overuse score plus preference test on same-summary, length-matched high/low score generated abstract variants",
+        "results": "High LHF-score variants preferred 52.4% vs47.6%, pooled chi-square 9.4 p<.01; 30 pairs chosen for large score contrasts. Nuanced-containing pairs lower preference, exploratory.",
+        "limits": "Model contrast bundles DPO/LHF with SFT/tool/safety changes. Text variants share summary and approximate length but may differ on syntax/style/content. GPT4o cleaning step. No actual DPO/RLHF retraining experiment. Human preference is not source inference or discomfort. Worker demographics vs rating-task explanation unresolved. One English model family only.",
+        "statistical_note": "§3.2-3.3 uses mixed linear regression for binary choices and reports intercept=.524 significantly different from zero; this reported intercept test alone does not establish departure from .5. Pooled chi-square remains the stated main test; independent statistical audit not completed.",
+        "claim_level": "Human-preference link and compatible training-stage association; not uniquely identified LHF causal effect"
+      }
+    ],
+    "integration": "There is already explanatory work investigating why lexical overuse occurs. Distinguish exploratory indirect mechanism evidence from an isolated training cause and from perceived AI-origin or reading-discomfort causality. This is not a literature-gap determination."
+  },
+  "lexical-syntax-addendum": "Shaib et al. EMNLP2024 final https://aclanthology.org/2024.emnlp-main.368.pdf , pp6416-6431. Relevant methods/results/limitations and Appendix A-E read.\n\nM/P: §3.1-3.2 p6418 defines corpus repeated POS abstractions length4-8, top100 templates, threshold relative to sample; SpaCy PTB36tag. §4 p6419 OLMo7BInstruct fully open checkpoints/Dolma/TuluV2/Ultrafeedback, instruction/furtherpreference models; BOS or Dolma100token continuations, summarization, greedy/sampling sweeps.\nR mechanism tracing: §6.1 p6420 Fig3 checkpoint perplexity of matched template length6 compared random6grams. First4Btoken checkpoint template PPL~200 non-template~500; thereafter gap persists. Not a controlled deletion or intervention on training data and not a isolated RLHF causal experiment.\nR provenance: §6.2 p6421 samples10billion Dolmatokens POSannotated, top50k POS6grams. OLMotemplate pretraining coverage75.40%, fine-tuning73.10%, union75.80%. Human Templates73.00%,69.80%,78.26%. Non-Templates32.60%,30.19%,34.60%. Body says34% random non-templated sequences, abstract says35% human-authored text, an apparent denominator/description inconsistency. Avoid abstract comparison. Template ranks337.5 vsrandom9651 MWU6043 p<.05.\nR stylized memorization: §8 pp6423-6424 top50k common100grams, first50tokens prompt, max1000tokens greedy;10k sampled documents,1000seeds, POSmatching6.4±0.7 vs exactmatching5.3±0.6%; looser operational definition captures synonyms/numbers as well as exactcopies. Cannot read as population share of all AI flavor.\nLimits p6424 wholecorpusrepresentativeness/cost;tagerrors especiallyotherlanguages;Englishonly. AppendixA constituenttrees are examples only, not fullanalysis; D Tables6-9 sevenpromptvariants templatefrequencyremains usuallyhigh; E includes lengthnormalization and fullresults.\nInterpretation: existing work supports tracing recurrent English POSpatterns to pretraining frequency and observing persistence in posttrained outputs; it does not identify humanperceived AI flavor nor establish RLHF has zero effect. Cochrane human83.3%>=1template vsmodelavg88.3 shows human genre conventions can themselves be strongly templatic (§7p6422).\n\nIndependent CCL2023 review: https://aclanthology.org/2023.ccl-1.46.pdf §2.3p525 ChineseCTAP/Python159features afterdrop across fivefamilies including lexical/syntax/cohesion; §2.2pp524-525 parallelHC3 openQA6586answers; §4.4pp529-531 phrase/treedepth/dependencydistance; §4.5pp531-532 reference/repetition/connectives; §5pp532-533 GPT3.5openQA limitedgenre. Confirms organized lexical/syntactic/cohesion framework exists. Cohesion is not identical to macroargument/discourseplanning, so do not claim it exhausts all chapterorganization. No readerjudgement experiment or independent structuralintervention observed. Textextract has garbledLatin/digits; avoid copying numeric results blindly. §4.5 repeats contradictory choice-relation comparison within sameparagraph; avoid universalconnector-directionclaim.\n",
+  "red_team": {
+    "reviewer": "discourse_review",
+    "result": "No unsupported fieldwide gap or classification novelty claim; two proposal-scope phrases tightened; Shaib and Juzek added"
+  }
+}

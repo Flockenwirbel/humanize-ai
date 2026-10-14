@@ -1,0 +1,768 @@
+                                              Language Models Largely Exhibit
+                                          Human-like Constituent Ordering Preferences
+                                            Ada Defne Tur†‡* , Gaurav Kamath†‡* , Siva Reddy† ‡ §
+                                    †
+                                        McGill University, Canada, ‡ Mila - Quebec AI Institute, Canada,
+                                                           §
+                                                             Canada CIFAR AI Chair
+                                                              *
+                                                                Equal Contribution
+                                                  Correspondences to ada.tur@mila.quebec
+
+
+                                          Abstract                           Behaghel, 1932), and information structure (Lam-
+                                                                             brecht, 1994; Chafe, 1976; Behaghel, 1932; Gun-
+                       Though English sentences are typically inflex-        del, 1988). However, one of the most prominent
+                       ible vis-à-vis word order, constituents often         factors, as prior research has suggested, is con-
+                       show far more variability in ordering. One            stituent weight and complexity (Quirk et al., 1975;
+                       prominent theory presents the notion that con-
+                                                                             Behaghel, 1909; Wasow, 1997a).
+                       stituent ordering is directly correlated with
+                       constituent weight: a measure of the con-                As the following examples show, we tend to
+                       stituent’s length or complexity. Such the-            prefer sentences where longer and more complex
+                       ories are interesting in the context of natu-         constituents are moved to the end of the sentence:
+                       ral language processing (NLP), because while
+                       recent advances in NLP have led to signif-            (5)       a. I met [the man]NP [at the park]PP .
+                       icant gains in the performance of large lan-                    b. *I met [at the park]PP [the man]NP .
+                       guage models (LLMs), much remains unclear                       c. I met [at the park]PP [the tall man sell-
+                       about how these models process language, and                        ing water to marathon runners]NP .
+                       how this compares to human language pro-                        d. ?I met [the tall man selling water to
+                       cessing. In particular, the question remains
+                       whether LLMs display the same patterns with
+                                                                                           marathon runners]NP [at the park]PP .
+                       constituent movement, and may provide in-
+                       sights into existing theories on when and how
+                       the shift occurs in human language. We com-           The typical constituent order shown in (5-a), for
+                       pare a variety of LLMs with diverse proper-           example, is not readily perturbed to the constituent
+                       ties to evaluate broad LLM performance on             order shown in (5-b). In sentences (5-c) and (5-d),
+                       four types of constituent movement: heavy             however, where the NP is considerably longer and
+                       NP shift, particle movement, dative alterna-          more complex than the PP, the reverse is true.2
+                       tion, and multiple PPs. Despite perform-                 Linguistic theory thus suggests that phrases and
+                       ing unexpectedly around particle movement,
+                                                                             constituents are specifically ordered to be pre-
+                       LLMs generally align with human preferences
+                       around constituent ordering.1
+                                                                             sented in increasing complexity, or weight; es-
+                                                                             sentially, the larger the constituent, the further
+                                                                             to the end of the sentence we expect it to ap-
+               1       Introduction
+                                                                             pear (Quirk et al., 1975; Behaghel, 1909; Wasow,
+               Despite the fact that word order in English is typ-           1997a; Futrell et al., 2015). Consider the example
+               ically strict, constituents in post-verbal positions          in Figure 3:
+               can be highly flexible in their ordering (Chom-                  Other orderings of this sentence, if greatly vi-
+               sky, 2002; Wasow and Arnold, 2003). A number                  olating this principle of weight, would likely be
+               of specific phenomena are prime examples of this              considered undesirable. This relationship between
+               movement; we show these in Figure 1.                          the complexity of post-verbal constituents and
+                  The cause of this movement has been attributed             their ordering raises several questions:
+               to a variety of factors, including lexical bias (Baars
+               et al., 1975; Hartsuiker et al., 2005; Dell and Re-                 • What are the exact effects of weight on con-
+               ich, 1981), semantic connectedness (Kayne, 1983;                  2
+                                                                                 Note that, following common linguistics notation con-
+                                                                             ventions, ‘*’ refers to a sentence judged to be highly unac-
+                   1
+                    All     code    and    data    is    available      at   ceptable, while ‘?’ refers to a sentence whose acceptability is
+               https://github.com/McGill-NLP/Constituent-Movement.           questionable.
+
+                                                                         2498
+Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies
+                                                        (Volume 1: Long Papers), pages 2498–2521
+                                         April 29 - May 4, 2025 ©2025 Association for Computational Linguistics
+Heavy NP Shift (HNPS)                                       Linzen, 2018). Additionally, we hypothesize that
+                                                            the human-feedback mechanism incorporated in
+(1)       a.   I met [the tall man selling water to
+                                                            instruction-tuned models will present even more
+               marathon runners]NP [at the park]PP .
+                                                            similar judgements.
+                                                               In this work, we study the behavior of LLMs
+          b.   I met [at the park]PP [the tall man sell-
+                                                            with constituent movement in English.         We
+               ing water to marathon runners]NP .
+                                                            model Heavy NP Shift (HNPS), Dative Alterna-
+Particle Movement (PM)                                      tion (DA), Particle Movement (PM), Multiple PP
+                                                            Shift (MPP)—see Figure 1—as a function of its
+(2)       a.   She     looked [up]particle [her             weight. Weight corresponds to a number of se-
+               question]NP on her computer.                 lected measures: word length, syllable weight, to-
+                                                            ken length, and modifier weight. We analyze these
+          b.   She      looked      [her  question]NP       measures to determine which best explains con-
+               [up]particle on her computer.                stituent ordering effects. Figure 2 outlines our
+Dative Alternation (DA)                                     contributions, which are as follows:
+                                                                • We evaluate the preferences of models in re-
+(3)       a.   He sent [her]IndirectObj [a gift]DirectObj
+                                                                  gards to constituent movement, using a novel
+               for her birthday.
+                                                                  constituent shift dataset containing both syn-
+          b.   He sent [a gift]DirectObj [to
+                                                                  thetic and naturally occurring data.
+               her]IndirectObj for her birthday.
+                                                                • We study the motivating factors for con-
+                                                                  stituent ordering preferences in models, over
+Multiple PP Shift (MPP)                                           a variety of candidates.
+(4)       a.   I went [to the mall]PP [with my                  • We compare the behaviors of models with hu-
+               sister]PP on Sunday.                               man judgements, analyzing correlative trends
+          b.   I went [with my sister]PP [to the                  between the two.
+               mall]PP on Sunday.
+                                                            2    Background
+Figure 1: Examples of constituent movement types:
+Heavy NP Shift (HNPS), Particle Movement (PM), Da-          At a high level, English follows a subject-verb-
+tive Alternation (DA) and Multiple PP Shift (MPP).          object (SVO) ordering; beyond this basic struc-
+                                                            ture, other objects, modifiers, constituents, and
+                                                            clauses can be added to form more complex sen-
+        stituent ordering, in terms of gradient and
+                                                            tences (Hengeveld, 1992). The organization and
+        ceiling effects, of increasing complexities on
+                                                            format of how and when each constituent in a
+        sentence acceptability?
+                                                            sentence is delivered, or its ordering, can be
+      • Which measures of ‘weight/complexity’ best          highly flexible (Bakker, 1998; Namboodiripad,
+        explain the effects on constituent ordering?        2019, 2017).
+                                                               Constituent shifting is the process of reordering
+      • How exactly do LLM preferences around con-          the constituents of a sentence, such that the orig-
+        stituent shifting align with human constituent      inal meaning of the sentence is maintained, and
+        shifting preferences?                               all semantic truth conditions are unchanged. This
+                                                            work focuses on four specific types of shift, with a
+   Psycholinguistic research has provided some in-          prime commonality: each shift involves the move-
+sight into these questions for human language pro-          ment of constituents from a post-verbal position
+cessing, but the same cannot yet be said about              (i.e. appearing after the verb of a sentence) to
+increasingly powerful non-human language pro-               another post-verbal position (Wasow and Arnold,
+cessors (Medeiros et al., 2021; Wasow, 2002).               2003; Wasow, 2002).3 Table 1 demonstrates how
+Prior research, however, supports the abilities of          we define shifted/unshifted sentences.
+modern language models in assigning relative lin-              3
+                                                                 Topicalization, for instance, is not considered, as it can
+guistic plausibility scores aligning similar to hu-         involve movement from a post-verbal position to a pre-verbal
+man preferences (Linzen et al., 2016; Marvin and            position, and vice-versa.
+
+                                                        2499
+Figure 2: We categorize our work into three main experiments. Our first experiment evaluates model response to
+constituent movement, our second experiment analyzes what motivates LLM constituent ordering preferences, and
+our third experiment compares model preferences with human judgements.
+
+                             Unshifted Form                                             Shifted Form
+                             S + V + NP + PP                                           S + V + PP + NP
+ HNPS
+           I met [the tall man selling water]NP [at the park]PP .    I met [at the park]PP [the tall man selling water]NP .
+                            S + V + NP + PRT                                          S + V + PRT + NP
+  PM
+          She looked [up]PRT [her question]NP on her computer.      She looked [her question]NP [up]PRT on her computer.
+                            S + V + NP1 + NP2                                         S + V + NP1 + PP
+  DA
+               He sent [her]NP [a gift]NP for her birthday.             He sent [a gift]NP [to her]PP for her birthday.
+                            S + V + PP1 + PP2                                         S + V + PP2 + PP1
+ MPP
+           I went [to the mall]PP [with my sister]PP on Sunday.      I went [with my sister]PP [to the mall]PP on Sunday.
+
+Table 1: Unshifted versus shifted forms for each shift. Note that the unshifted and shifted form for MPP is
+ambiguous; the unshifted and shifted forms cannot be derived separately given an example.
+
+ "In my laboratory we use it as an
+easily studied instance of mental
+                                                               stituent movement; instead, there is reason to be-
+grammar, allowing us to document                               lieve that it is the relative weight of constituents
+[in great detail] [the psychology of                           that determines their ordering (Wasow, 1997b).
+linguistic rules] [from infancy to old
+age] [in both normal and neurologically                        For instance, for phrases "with her grandmother"
+impaired people] [in much the same way                         and "around the garden", the ratio of word lengths
+that biologists focus on the fruit fly                         would be 1 (3:3); the ratio of syllables would be 1
+Drosophila to study the machinery of the
+genes]."                                                       (5:5), etc. For phrases "with her grandmother" and
+                                                               "around the decorated entryway garden with the
+        Figure 3: Example from (Pinker, 2007).                 large fountain", the ratio of word length would be
+                                                               1                                         5
+                                                               3 (3:9); the ratio of syllables would be 17 (5:17),
+                                                               etc. As the ratio of any metric increases beyond
+   In our experiments, we consider the following               1, we know that the weight of the first constituent
+measures of weight: word length, which corre-                  is larger than the second, and thus, we predict that
+sponds to the number of words in a constituent;                the motivation to shift will be greater.
+syllable weight, which corresponds to the number
+of syllables in a constituent; token length, which
+refers to the number of tokens in a constituent, de-
+termined by respective model tokenizers; modi-
+fier weight, which refers to the number of adjec-              3     Related Work
+tive phrase (AdjP) and prepositional phrase (PP)
+modifying the constituent itself (plus 1 to include
+the weight of the base constituent itself as normal-           Constituent movement has been the subject of
+ization).                                                      considerable linguistic literature; we categorize
+   Absolute weight itself, however, is not the most            relevant contributions by our three research ques-
+effective metric for observing motivations for con-            tions.
+                                                          2500
+3.1 What are the exact effects of weight on              3.3       How exactly do LLM preferences around
+    constituent ordering?                                          constituent shifting align with human
+                                                                   constituent shifting preferences?
+Significant prior work has focused on investigat-        Research concerning the behaviors of computa-
+ing the effects of weight on constituent ordering        tional models has also shown that models exhibit
+(Arnold et al., 2000; Wasow and Arnold, 2003;            human-like preferences (Fujihara et al., 2022;
+Wasow, 1997a; Arnold et al., 2004; Hawkins,              Linzen et al., 2016; Marvin and Linzen, 2018; Ka-
+1995; Behaghel, 1909; Hawkins, 2004); many               math et al., 2024). Notably, prior work shows
+contributions find gradient effects by which the         models learn syntactic alternations (Wilcox et al.,
+shift becomes more frequent in examined lan-             2019; Lau et al., 2017); more directly relevant
+guage corpora as the relative weight of the rela-        to us, Futrell and Levy (2018) finds that behav-
+tive constituent changes, suggesting that weight is      iors of LSTMs appear to correlate closely with
+the predominant factor in triggering the shift, even     observed judgements of humans on correspond-
+cross-linguistically (Wasow, 1997b; Wasow and            ing data, suggesting that constituent movement is
+Arnold, 2003; Faghiri and Thuilier, 2018; Wang           motivated similarly in both humans and models.
+and Liu, 2014; Hawkins, 1999; Quirk et al., 1975;        This work, however, predates preference-aligned
+Manetta, 2012). Furthermore, studies with hu-            models (Ouyang et al., 2022); we hypothesize
+man participants find similar results, where weight      that the behaviors of such models will align even
+presents a primary role in the shift (Medeiros et al.,   more closely with human preferences around con-
+2021). The study, however, also suggests that            stituent ordering.
+this movement is constrained by ceiling effects,
+by which the efficacy of additional weight and           4       Models and Data
+complexity plateaus. More closely relevant to this       4.1       Data
+work, Futrell and Levy (2018) conduct a simi-
+lar analysis on post-verbal constituent movement         We both generate synthetic data using a template
+using weight as a binary feature (i.e. ‘long’ vs         modified for the various shifts and structures and
+‘short’), and find similar trends with LSTMs.            mine natural data from the Penn Treebank-2 cor-
+                                                         pus (Marcus et al., 1995). Each shift we consider
+                                                         has a standardized form that we can utilize for
+                                                         both processes, noted in Table 1. We also annotate
+3.2 What measure of weight best explains                 for the aforementioned weight measures; syllable
+    effects of constituent ordering?                     weight is computed using Syllapy;4 token weight
+                                                         is retrieved simultaneously with the model scor-
+Weight is a measure of a constituent’s complexity        ing process; modifier weight is counted when con-
+or size, but how best to measure it is less straight-    structing modifier chunks on constituents.
+forward (Chomsky, 2008; Haegeman, 1991; Wa-
+                                                         4.1.1 Synthetic Data
+sow, 1997a). Related research categorizes and an-
+alyzes the effects of three primary measures of          We synthetically generate data using the process
+weight on constituent movement, particularly with        shown in Figure 4 in order to accumulate large
+HNPS: the word length of the NP, the number              amounts of iteratively more complex data for
+of nodes in the NP’s syntactic structure, and the        model evaluations. Using an overall frame for
+number of modifiers applied to the NP (Wasow             the sentence, we alternate subjects, verbs, moving
+and Arnold, 2003; Medeiros et al., 2021; Wasow,          constituents, and their modifiers; we do this for all
+1997b). The analyses found that, although the            variables on a variety of constituents.
+word length was statistically the strongest predic-      4.1.2 Mined Data
+tor for HNPS, “no single factor can account for
+                                                         Our synthetic data, however, contains limited syn-
+observed constituent order alternation” (Medeiros
+                                                         tactic variation, and may not represent naturally
+et al., 2021, pg.6). Similarly, Wasow and Arnold
+                                                         occurring data; thus, we mine from existing data to
+(2003) find in a corpus study that for HNPS and
+                                                         ground our results. We use the Penn Treebank-2 to
+DA, constituent movement was best accounted for
+                                                         retrieve sentences following the structure of each
+when considering both word length and modifier
+weight together, as opposed to either on its own.            4
+                                                                 https://github.com/mholtzscher/syllapy
+
+                                                     2501
+                 Figure 4: The outline for creating synthetic data, using varying modifier weights.
+
+
+                Synthetic Data       Mined Data             GPT-4 (OpenAI, 2024), due to inaccessibility of
+ HNPS               3,888               314                 their underlying logits.
+ PM                 4,136               131
+ DA                210,304              123                 5     Shifting Preference of Models
+ MPP               180,224              130                 5.1    Approach
+ Total Size        398,552              698
+                                                            To observe the effects of constituent weight on
+Table 2: Dataset sizes by sentence count. Synthetic         ordering preferences, we compute the difference
+datasets for DA and MPP are larger due to modification      in log probabilities assigned by models to shifted
+of both constituents, rather than one, leading to more      and unshifted sentences at a range of constituent
+constituent weight ratios.                                  weight ratios (see Section 2). We begin by extract-
+                                                            ing log probabilities assigned to each sentence by
+shift (Marcus et al., 1995). We collect over 1,000          the aforementioned models, using the minicons
+examples for HNPS and DA, and approximately                 library (Misra, 2022). This score corresponds to
+400 for PM and MPP, selecting a random sample               the model’s judgement of the sentence’s linguis-
+of 500 and 400 sentences, respectively. We man-             tic plausibility, computed with the following equa-
+ually inspect and exclude low-quality datapoints.5          tion:
+As weight measures, we include constituent word
+                                                                           PT
+length, syllable weight, and token length, but ex-          Mscore (w) =     t=1 log PM (wt |w1 , w2 , . . . , wt−1 ; θ).
+clude modifier weight due to the complexity of ac-
+curately extracting this from such data.                       Mscore is the log probability score of the se-
+                                                            quence w = [w1 , w2 , . . . , wt , . . . , wT ]T , where
+4.2 Models                                                  wt is the token at position t. The term PM is the
+                                                            conditional probability from the model M of to-
+We select a range of open autoregressive models
+                                                            ken wt given the preceding tokens, while θ are the
+with diverse attributes: the entire GPT-2 model
+                                                            model parameters. The output of this formula is
+family (Radford et al., 2019) was analyzed to
+                                                            the sum of the probabilities of all tokens in the se-
+study behaviors over scaled model sizes; Llama-3
+                                                            quence, given previous tokens and model parame-
+8B, Llama-3 8B Instruct (AI@Meta, 2024), Mis-
+                                                            ters, which equates to the overall sequence proba-
+tral v0.3 7B, Mistral v0.3 7B Instruct (Jiang et al.,
+                                                            bility. The closer Mscore is to 0, the more strongly
+2023), OLMo 7B, and OLMo 7B Instruct (Groen-
+                                                            the model judges the sequence to likely occur in
+eveld et al., 2024) were used to compare stan-
+                                                            human language.
+dard and instruction-tuned models; BabyFlamingo
+                                                               Upon computing this score for each minimal
+and BabyOPT (Warstadt et al., 2023) were used
+                                                            pair of shifted-unshifted sentences (denoted as U
+to study LLMs trained on BabyLM data, a child-
+                                                            and S), we calculate the difference of the Mscore
+directed dataset to simulate language stimulus dur-
+                                                            for each sentence:
+ing the early human language acquisition period.
+We do not inspect closed-source models such as                    Mpref erence = Mscore (U ) − Mscore (S).
+    5
+      Low-quality data includes nonsensical or malformed
+sentences, unnecessary repetitions, or incorrect modifier     This metric aligns closely with the surprisal-
+structures.                                                 based measure used by Futrell and Levy (2018),
+                                                        2502
+                                                         that models eventually converge upon a relative
+                                                         preference for the shifted version of a sentence.
+                                                         In the case of PM, however, we see scores initially
+                                                         drop sharply from around 0, but later somewhat
+                                                         rise.
+
+                                                         6     Motivating Factors of Model
+                                                               Preference
+                                                         Literature regarding human language finds vary-
+                                                         ing levels of importance correlated with differ-
+                                                         ent measures of constituent weight, particularly in
+Figure 5: OLMo 7B Mpref erence scores with respect
+                                                         corpus studies and human judgement tasks (Wa-
+to different measures of weight.
+                                                         sow, 1997a; Wasow and Arnold, 2003; Medeiros
+                                                         et al., 2021). Whether or not this same trend is
+and is in line with other surprisal-based met-           seen with language models is unknown. We con-
+rics commonly used in work in psycholinguistics          duct a regression analysis on the data collected
+and computational linguistics (Linzen et al., 2016;      for the first experiment, using a generalized addi-
+Futrell et al., 2018; Wilcox et al., 2018; Schuster      tive mixed model (Wood, 2017; Sóskuthy, 2017),
+and Linzen, 2022; Baroni, 2022).                         with the goal of measuring how significantly each
+   Intuitively, the value of Mpref erence captures the   weight measure both impacts the models’ judge-
+model’s relative preference for the unshifted ver-       ments and serves to fit regression lines on the data.
+sion of the sentence. If this value is >0, the model
+has a stronger preference for the unshifted sen-         6.1    Approach
+tence, and if it is <0, the model has a stronger         To compare how well different measures of weight
+preference for the shifted version of the sentence;      explain shifting preferences, we fit Generalized
+values approaching 0 suggest no clear preference         Additive Mixed Models, or GAMMs (Wood,
+between the two.                                         2017; Sóskuthy, 2017), on our Mpref erence scores
+   Though the usage of instruction-tuned mod-            (see Section 5.1) as a function of various weight
+els attracts the idea of directly prompting such         measures: word length, token length, syllable
+LMs for their linguistic preferences, Hu and Levy        weight, and modifier weight. GAMMs allow for
+(2023) and Kamath et al. (2024) show results             the fitting of highly non-linear relationships as the
+that suggests meta-linguistic prompting underesti-       sum of multiple predictor-wise smooth functions:
+mates linguistic capacities; thus, we only consider      basis functions that allow for an arbitrary degree
+raw probability scores in our experimentation.           of smoothness. Crucially, aside from providing in-
+                                                         terpretable measures of goodness of fit, GAMMs
+5.2 Results: Are models motivated by weight              also allow for grouping structures in the data to be
+    to shift?                                            captured as random effects (Wood, 2017, ch.6).
+We analyze model Mpref erence scores by weight              Bearing in mind that multiple measures of
+ratios (see Section 2) considering various metric        weight may jointly determine the accessibility of
+types in the analysis. Figure 5 shows OLMo 7B            a shift (Wasow, 1997b; Wasow and Arnold, 2003),
+performance on HNPS; see Section A.2.1 for re-           we analyze the relative importance of each weight
+maining models and variables. We observe similar         measure in the following manner. For each model,
+trends overall across models.                            first, we fit a GAMM on the model’s Mpref erence
+   For HNPS, we find that model Mpref erence             scores as a function of all weight predictors, with
+scores initially start positive, i.e., models prefer     verb-wise random intercepts and slopes. We then
+unshifted sentence, but converge above 0 as con-         iteratively ablate each weight predictor while re-
+stituent weight ratios increase, indicate some con-      taining all others, and compare the quality of fit
+tinued preference for unshifted constituent order-       yielded by the full model with that of the ablated
+ings beyond a given point. In the case of DA and         model. Intuitively, this provides an indication of
+MPP, we see a similar effect of weight Mpref erence      how important the dropped predictor is for the
+scores, but with a plateau below zero, indicating        LLM: it captures how much less of the LLM’s be-
+                                                     2503
+    Model          Var    Full   Tokenab   Wordab   Syllab   Modsab
+GPT-2 Medium              .654     .629     .616     .540     .635
+   Llama-3         HNPS   .542     .524     .519     .485     .538
+Llama-3 Instruct          .452     .438     .408     .359     .451
+  BabyLlama               .527     .514     .466     .415     .509
+GPT-2 Medium              .605     .602     .581     .534     .580
+   Llama-3         PM     .608     .603     .586     .564     .590
+Llama-3 Instruct          .627     .619     .599     .555     .602
+  BabyLlama               .719     .702     .663     .651     .701
+GPT-2 Medium              .571     .561     .552     .568     .568
+   Llama-3         DA     .554     .544     .532     .538     .549
+Llama-3 Instruct          .503     .493     .490     .486     .496
+  BabyLlama               .630     .616     .603     .622     .623
+GPT-2 Medium              .368     .309     .302     .300     .356
+   Llama-3         MPP    .358     .316     .321     .271     .351
+Llama-3 Instruct          .320     .284     .291     .208     .313
+  BabyLlama               .310     .297     .298     .281     .306
+                                                                         Figure 6: Scatterplot of human judgment scores and
+Table 3: R-squared scores for a subset of models;                        OLMo 7B Mpref erence scores on Heavy NP Shift data.
+see full table in Appendix A.1. F ull denotes R-
+squared values from GAMMs with all weight measure
+predictors included, while [M etric]ab denotes the R-                    7     Human-Model Preference Correlation
+squared score when excluding the metric; a larger dif-
+ference compared to the original R-squared score de-                     7.1    Approach
+notes higher significance in contributing to the overall
+                                                                         To adequately compare the behaviors of LLMs
+R-squared. Numbers bolded denote high R-sq.; num-
+bers underlined denote low R-sq.                                         with those of humans, a direct study of preferences
+                                                                         on identical data points is necessary. We collect
+                                                                         human judgements on a subset of data presented
+haviour is explained when information about that                         to models; though human judgements and model
+given measure of weight is ignored.                                      scores are not identical metrics, they can act as
+                                                                         proxies when comparing relative trends.
+6.2 Results: Which measure of weight best                                    We conduct a crowdsourced study through Pro-
+    explains shifting?                                                   lific, collecting judgments from 126 native English
+                                                                         speakers residing in Anglophone countries, on 500
+Table 3 presents a subset of the results of our                          sentence pairs. Each participant is presented 25
+regression analysis (full results in Appendix Ta-                        sentence pairs and asked to judge how natural they
+ble 5). Crucially, we find that syllable weight is                       sound in relation to each other, assigning a score
+often the most important predictor of LLM behav-                         between 1 and 7; 1 corresponds to the first sen-
+ior around constituent ordering preference, since                        tence presented appearing far more natural than
+the drop in R-squared scores is highest when sylla-                      the second, and 7 the reverse. We exclude data-
+ble weight is not used. For DA, word length seems                        points with low inter-annotator agreement to min-
+to be the best predictor.                                                imize noise.6
+   We find that GPT-2 Medium achieves the high-
+                                                                         7.2    Results: Do LLM and human preferences
+est R-squared overall on both HNPS and MPP.
+                                                                                correlate?
+Further, contrary to our hypotheses, across almost
+all shift types, instruction-tuned models consis-                        To analyze how this human judgment data com-
+tently achieve lower R-squared scores than their                         pares with model results, we compute the Spear-
+base model counterparts. Table 3, for example,                           man correlation between the average human score
+shows these results for Llama-3 and Llama-3 In-                          for each data point and the model’s Mpref erence
+struct; see Appendix A.2.1 for remaining plots on                        score. We present these scores in Table 4. We also
+synthetic data. The BabyLM models also present                           plot model scores against human judgment data
+high R-squared scores on both PM and DA, with                            to observe the correlation visually; these plots are
+BabyLlama yielding the highest R-squared val-                            presented in Figure 6 and Section A.3.
+ues (see Table 3 for BabyLlama results and Ap-                              Comparing preferences of humans and models
+pendix A.2.1 for BabyOPT results). Finally, de-                          on a statistical level introduces interesting find-
+spite the high performance of GPT-2 Medium,                                  6
+                                                                               Datapoints with standard deviation of participation re-
+we do not observe consistent improvements in R-                          sponses >1.5, as well as those from participants who consis-
+squared values as model sizes scale.                                     tently failed attention checks, were excluded.
+
+                                                                      2504
+          GPT-2   GPT-2 Med   GPT-2 Large   GPT-2 XL   BabyOPT   BabyLlama   Llama-3   Llama-3 I   Mistral v0.3   Mistral v0.3 I   OLMo   OLMo I
+HNPS       .410     .440         .342         .390      .261       .420         .428     .386         .414            .344         .509    .431
+    PM     .212     .125         .213         .295      .196       .261         .305     .293         .315            .347         .430    .431
+ DA        .651     .565         .505         .541      .256       .391         .600     .511         .524            .449         .494    .478
+ MPP       .371     .395         .361         .579      .233       .357         .402     .222         .487            .412         .513    .263
+
+
+     Table 4: Spearman correlation values (absolute) between LLMs and humans on sentence judgement tasks.
+
+ings. Notably, the GPT-2 and OLMo 7B classes                              model behavior than token weight, which would
+of models appear to align most closely with hu-                           intuitively be most aligned with a model’s process-
+man behaviors, achieving the highest correlation                          ing of weight and complexity? This finding acts as
+scores across all shift types.                                            initial evidence that models may induce linguistic
+   Remarkably, most of the more highly corre-                             information not just at the token level, but also im-
+lated models are the base versions of their respec-                       plicitly at the level of syllables.7
+tive model category—the instruction-tuned mod-
+els quite often performed in manners less cor-                            8.3    How exactly do LLM preferences around
+related with human preferences than their base-                                  constituent shifting align with human
+model counterparts. This contrast is most stark                                  constituent shifting preferences?
+in the case of MPP. Interestingly, no clear trend                         Broadly speaking, a clear trend is maintained
+in alignment can be seen in the GPT-2 family as                           across humans and models, following what was
+model sizes scale on any of the judgement tasks.                          presented by Futrell and Levy (2018) in their anal-
+We present remaining correlation figures in Sec-                          ysis. Where human language sees motivation for
+tion A.3. Crucially, correlations between model                           movement with increasing weight, model behavior
+scores and human judgments are particularly low                           follows closely. Our experiment, which includes
+on the PM data.                                                           graded data beyond binary weight categorizations,
+                                                                          and a wider range of models, yields relatively high
+8        Discussion                                                       correlation effects between preferences of models
+                                                                          and humans, as presented in Table 4—suggesting
+8.1 What are the exact effects of weight on
+                                                                          noticeably similar behaviors between the two on
+    constituent ordering?
+                                                                          particular linguistic tendencies, with the notable
+In Figure 5 and Appendix A.2.1, we observe con-                           exception of particle movement.
+verging effects as weight increases, suggesting                              Interestingly, we observe an unexpected trend
+that prior theories defining weight as a prime fac-                       where instruction-tuned models, which consis-
+tor in motivating the shift hold with computational                       tently correlate less with human data than their
+models as well. Further, we observe, specifically                         corresponding base model, as well as, quite of-
+with PM, that weight, beyond a certain threshold,                         ten, yield lower R-squared scores. This runs
+begins to detriment motivation for shifting.                              against our initial hypothesis around instruction-
+   We observe similar effects on the scraped cor-                         tuned models, and suggests inadequacy in provid-
+pus data, in Appendix A.2.2, though with more                             ing consistent and explainable trends compared to
+noise. Given the specificity of the data itself, be-                      base models.
+ing rooted in financial reports and news articles,
+some noise and outliers were expected, and in                             8.4    Future Work
+some cases, observable trends remain. Similar to                          Our findings suggest that even though newer mod-
+the synthetic data plots, we see convergence on                           els are equipped with more parameters, training
+HNPS, and some on MPP, as well as an initial drop                         data, and the human-feedback mechanism, they
+followed by a rise in Mpref erence scores for PM.                         fail to align better with human linguistic prefer-
+                                                                          ences than their earlier counterparts, raising ques-
+8.2 What measure of weight best explains
+    effects of constituent ordering?                                          7
+                                                                                Admittedly, however, this evidence is not conclusive
+                                                                          proof of such ‘knowledge’; it is also possible that syllabic
+The syllable weight was the best measure of                               information fits the data best simply because of how much it
+weight for explaining motivations to shift in                             varies–syllabic information is more likely to be a signal for
+                                                                          specific words and phrases, due to the fact that while any two
+LLMs. This raises an obvious question–why                                 tokens could have the same ratio of tokens between them,
+is syllable weight a more effective predictor of                          they may vary in their syllable weights.
+
+                                                                   2505
+tions for future study. Equally, it invites further    References
+research into how models generate such sentences       AI@Meta. 2024. Llama 3 model card.
+in standard conversational usage. We also wish
+to study further the motivations of LLMs in con-       Jennifer E. Arnold, Anthony Losongco, Thomas Wa-
+stituent movement, primarily regarding analysis of        sow, and Ryan Ginstrom. 2000. Heaviness vs. new-
+                                                          ness: The effects of structural complexity and dis-
+theories suggesting disparities between ordering          course status on constituent ordering. Language,
+preference motivations of listeners and speakers          76(1):28–55.
+(Wasow, 2002).
+                                                       Jennifer E. Arnold, Thomas Wasow, Ash Asudeh, and
+9    Conclusions                                          Peter Alrenga. 2004. Avoiding attachment ambigu-
+                                                          ities: The role of constituent ordering. Journal of
+In this work, we present a thorough analysis of           Memory and Language, 51(1):55–70.
+the behaviors of LLMs in response to constituent       Bernard J Baars, Michael T Motley, and Donald G
+movement, using both a novel set of nearly 400K          MacKay. 1975. Output editing for lexical status
+minimal pairs of variably ordered sentences, as          in artificially elicited slips of the tongue. Journal
+well as naturally occurring data. We collect hu-         of verbal learning and verbal behavior, 14(4):382–
+                                                         391.
+man judgements and model preference scores and
+observe comparable trends between the behaviors        Dik Bakker. 1998. Flexibility and consistency in word
+of humans and models. Such comparisons indi-             order patterns in the languages of europe. Empirical
+cate that humans and LLMs largely hold simi-             Approaches to Language Typology, 20:383–420.
+lar linguistic preferences around constituent order-   Marco Baroni. 2022.         On the proper role of
+ing, with the exception of particle movement. Our       linguistically-oriented deep net analysis in linguistic
+findings—and in particular, the surprising gap we       theorizing. Preprint, arXiv:2106.08694.
+find between instruction-tuned models and their        Otto Behaghel. 1909. Beziehungen zwischen umfang
+vanilla counterparts—invite further research into        und reihenfolge von satzgliedern. Indogermanische
+when and how linguistic preferences of models            Forschungen (1909), 25(1909):110–142.
+and humans align.
+                                                       Otto Behaghel. 1932.       Deutsche Syntax: Eine
+                                                         geschichtliche Darstellung. Band IV: Wortstellung,
+10    Limitations                                        Periodenbau. Carl Winters Universitätsbuchhand-
+We only focus on constituent movement in En-             lung, Heidelberg.
+glish, even though this phenomena is known to          Wallace L. Chafe. 1976. Givenness, contrastiveness,
+manifest cross-linguistically (Faghiri and Thuilier,     definiteness, subjects, topics, and point of view. In
+2018; Wang and Liu, 2014; Hawkins, 1999; Quirk           Charles N. Li, editor, Subject and topic: A new ty-
+                                                         pology of language, pages 25–55. Academic Press,
+et al., 1975; Manetta, 2012; Fujihara et al., 2022).     New York, NY.
+11    Ethics Statement                                 Noam Chomsky. 2002. Syntactic Structures. A Mou-
+                                                         ton classic. Mouton de Gruyter.
+Our experimentation poses no risks or harms for
+any participants involved. Human participants          Noam Chomsky. 2008. The logical structure of linguis-
+from our data study through Prolific were com-           tic theory. Language, 84:795–814.
+pensated on average US$12 per hour. Anonymous          Gary S Dell and Peter A Reich. 1981. Stages in
+participants were informed of the purpose of the         sentence production: An analysis of speech error
+study and how their responses would be used, as          data. Journal of verbal learning and verbal behav-
+well as their rights regarding submitted data.           ior, 20(6):611–629.
+
+                                                       Pegah Faghiri and Juliette Thuilier. 2018. Relative
+12    Acknowledgements                                   weight and givenness in constituent ordering of
+                                                         typologically different languages: Evidence from
+This work was partly funded by IVADO R3AI
+                                                         French and Persian. The 31st Annual CUNY Con-
+NLP Regroupement and a Doctoral Train-                   ference on Human Sentence Processing. Poster.
+ing Award from the Fonds de Recherche du
+Québec—Société et Culture. We also thank Mor-          Riki Fujihara, Tatsuki Kuribayashi, Kaori Abe, Ryoko
+                                                         Tokuhisa, and Kentaro Inui. 2022. Topicalization in
+gan Sonderegger for his invaluable feedback and          language models: A case study on japanese. In In-
+guidance.                                                ternational Conference on Computational Linguis-
+                                                         tics.
+                                                   2506
+Richard Futrell and Roger P. Levy. 2018. Do rnns           Albert Q. Jiang, Alexandre Sablayrolles, Arthur Men-
+  learn human-like abstract word order preferences?          sch, Chris Bamford, Devendra Singh Chaplot, Diego
+  Preprint, arXiv:1811.01866.                                de las Casas, Florian Bressand, Gianna Lengyel,
+                                                             Guillaume Lample, Lucile Saulnier, Lélio Re-
+Richard Futrell, Kyle Mahowald, and Edward Gibson.           nard Lavaud, Marie-Anne Lachaux, Pierre Stock,
+  2015. Large-scale evidence of dependency length            Teven Le Scao, Thibaut Lavril, Thomas Wang, Tim-
+  minimization in 37 languages. Proceedings of               othée Lacroix, and William El Sayed. 2023. Mistral
+  the National Academy of Sciences, 112(33):10336–           7b. Preprint, arXiv:2310.06825.
+  10341.
+                                                           Gaurav Kamath, Sebastian Schuster, Sowmya Vajjala,
+Richard Futrell, Ethan Wilcox, Takashi Morita, and           and Siva Reddy. 2024. Scope Ambiguities in Large
+  Roger Levy. 2018. Rnns as psycholinguistic sub-            Language Models. Transactions of the Association
+  jects: Syntactic state and grammatical dependency.         for Computational Linguistics, 12:738–754.
+  Preprint, arXiv:1809.01329.
+                                                           Richard S. Kayne. 1983. Connectedness. Linguistic
+Dirk Groeneveld, Iz Beltagy, Pete Walsh, Akshita Bha-
+                                                             Inquiry, 14(2):223–249.
+  gia, Rodney Kinney, Oyvind Tafjord, Ananya Harsh
+  Jha, Hamish Ivison, Ian Magnusson, Yizhong Wang,
+                                                           Knud Lambrecht. 1994. Information Structure and
+  Shane Arora, David Atkinson, Russell Authur,
+                                                             Sentence Form: Topic, Focus, and the Mental Repre-
+  Khyathi Raghavi Chandu, Arman Cohan, Jennifer
+                                                             sentations of Discourse Referents. Cambridge Stud-
+  Dumas, Yanai Elazar, Yuling Gu, Jack Hessel,
+                                                             ies in Linguistics. Cambridge University Press.
+  Tushar Khot, William Merrill, Jacob Morrison,
+  Niklas Muennighoff, Aakanksha Naik, Crystal Nam,
+  Matthew E. Peters, Valentina Pyatkin, Abhilasha          J. H. Lau, A. Clark, and S. Lappin. 2017. Grammat-
+  Ravichander, Dustin Schwenk, Saurabh Shah, Will             icality, acceptability, and probability: A probabilis-
+  Smith, Emma Strubell, Nishant Subramani, Mitchell           tic view of linguistic knowledge. Cognitive Science,
+  Wortsman, Pradeep Dasigi, Nathan Lambert, Kyle              41(5):1202–1241.
+  Richardson, Luke Zettlemoyer, Jesse Dodge, Kyle
+  Lo, Luca Soldaini, Noah A. Smith, and Hannaneh           Tal Linzen, Emmanuel Dupoux, and Yoav Gold-
+  Hajishirzi. 2024. Olmo: Accelerating the science of        berg. 2016. Assessing the ability of lstms to
+  language models. Preprint, arXiv:2402.00838.               learn syntax-sensitive dependencies. Preprint,
+                                                             arXiv:1611.01368.
+Jeannette K. Gundel. 1988. Universals of topic-
+   comment structure. In Michael Hammond, Edith A.         Emily Walker Manetta. 2012. Reconsidering rightward
+   Moravcsik, and Jessica R. Wirth, editors, Studies         scrambling: Postverbal constituents in hindi-urdu.
+   in Syntactic Typology, pages 209–239. Benjamins,          Linguistic Inquiry, 43:43–74.
+   Amsterdam.
+                                                           Mitchell P. Marcus, Beatrice Santorini, and Mary Ann
+Liliane Haegeman. 1991. Introduction to Government           Marcinkiewicz. 1995. Penn treebank ii 2 - ldc95t7.
+   and Binding Theory. Blackwell, Oxford.
+                                                           Rebecca Marvin and Tal Linzen. 2018. Targeted syn-
+Robert J Hartsuiker, Martin Corley, and Heike                tactic evaluation of language models. In Proceed-
+  Martensen. 2005. The lexical bias effect is mod-           ings of the 2018 Conference on Empirical Methods
+  ulated by context, but the standard monitoring             in Natural Language Processing, pages 1192–1202,
+  account doesn’t fly: Related beply to baars et             Brussels, Belgium. Association for Computational
+  al.(1975).   Journal of Memory and Language,               Linguistics.
+  52(1):58–70.
+                                                           David J. Medeiros, Paul Mains, and Kevin B. Mc-
+John A. Hawkins. 1995. A Performance Theory of Or-           Gowan. 2021. Ceiling effects on weight in heavy
+  der and Constituency. Cambridge Studies in Lin-            np shift. Linguistic Inquiry, 52(2):426–440.
+  guistics. Cambridge University Press.
+                                                           Kanishka Misra. 2022. minicons: Enabling flex-
+John A. Hawkins. 1999. The relative order of prepo-
+                                                             ible behavioral and representational analyses of
+  sitional phrases in english: Going beyond man-
+                                                             transformer language models.      arXiv preprint
+  ner–place–time. Language Variation and Change,
+                                                             arXiv:2203.13112.
+  11(3):231–266.
+
+John A. Hawkins. 2004. Efficiency and Complexity in        Savithry Namboodiripad. 2017. An experimental ap-
+  Grammars. Oxford University Press.                         proach to variation and variability in constituent or-
+                                                             der. University of California, San Diego.
+Kees Hengeveld. 1992. Non-verbal predication: The-
+  ory, typology, diachrony.                                Savithry Namboodiripad. 2019. A gradient approach
+                                                             to flexible constituent order.
+Jennifer Hu and Roger Levy. 2023. Prompting is not a
+   substitute for probability measurements in large lan-   OpenAI. 2024. Gpt-4 technical report.          Preprint,
+   guage models. Preprint, arXiv:2305.13264.                 arXiv:2303.08774.
+                                                       2507
+Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Car-       Ethan Wilcox, Roger Levy, Takashi Morita, and
+  roll L. Wainwright, Pamela Mishkin, Chong Zhang,          Richard Futrell. 2018. What do RNN language
+  Sandhini Agarwal, Katarina Slama, Alex Ray, John          models learn about filler–gap dependencies? In
+  Schulman, Jacob Hilton, Fraser Kelton, Luke Miller,       Proceedings of the 2018 EMNLP Workshop Black-
+  Maddie Simens, Amanda Askell, Peter Welinder,             boxNLP: Analyzing and Interpreting Neural Net-
+  Paul Christiano, Jan Leike, and Ryan Lowe. 2022.          works for NLP, pages 211–221, Brussels, Belgium.
+  Training language models to follow instructions           Association for Computational Linguistics.
+  with human feedback. Preprint, arXiv:2203.02155.
+                                                          Simon N. Wood. 2017. Generalized Additive Models:
+Steven Pinker. 2007. The Language Instinct. Harper-         An Introduction with R, Second Edition, 2 edition.
+   Collins.                                                 Chapman and Hall/CRC.
+Randolph Quirk, Sidney Greenbaum, Geoffrey Leech,
+  and Jan Svartvik. 1975. Review of: A grammar
+  of contemporary english, by randolph quirk, sidney
+  greenbaum, geoffrey leech and jan svartvik.
+Alec Radford, Jeff Wu, Rewon Child, David Luan,
+  Dario Amodei, and Ilya Sutskever. 2019. Language
+  models are unsupervised multitask learners.
+Sebastian Schuster and Tal Linzen. 2022. When
+  a sentence does not introduce a discourse entity,
+  transformer-based models still sometimes refer to it.
+  In Proceedings of the 2022 Conference of the North
+  American Chapter of the Association for Computa-
+  tional Linguistics: Human Language Technologies,
+  pages 969–982.
+Márton Sóskuthy. 2017. Generalised additive mixed
+ models for dynamic analysis in linguistics: a practi-
+ cal introduction. Preprint, arXiv:1703.05339.
+Hua Wang and Haitao Liu. 2014. The effects of length
+  and complexity on constituent ordering in written
+  english. Poznan Studies in Contemporary Linguis-
+  tics, 50(4):477–494.
+Alex Warstadt, Aaron Mueller, Leshem Choshen,
+  Ethan Wilcox, Chengxu Zhuang, Juan Ciro, Rafael
+  Mosquera, Bhargavi Paranjabe, Adina Williams, Tal
+  Linzen, and Ryan Cotterell. 2023. Findings of
+  the BabyLM challenge: Sample-efficient pretrain-
+  ing on developmentally plausible corpora. In Pro-
+  ceedings of the BabyLM Challenge at the 27th Con-
+  ference on Computational Natural Language Learn-
+  ing, pages 1–34, Singapore. Association for Compu-
+  tational Linguistics.
+Thomas Wasow. 1997a. End-weight from the speaker’s
+  perspective. Journal of Psycholinguistic Research,
+  26(3):347–361.
+Thomas Wasow. 1997b.    Remarks on grammati-
+  cal weight.  Language Variation and Change,
+  9(1):81–105.
+Thomas Wasow. 2002. Postverbal behavior.          Lan-
+  guage, 80(2):327–331.
+Thomas Wasow and Jennifer Arnold. 2003. Post-
+  verbal constituent ordering in English, page
+  119–154. De Gruyter Mouton, Berlin, New York.
+Ethan Wilcox, Roger Levy, and Richard Futrell. 2019.
+  What syntactic structures block dependencies in rnn
+  language models? Preprint, arXiv:1905.10431.
+                                                      2508
+A    Appendix
+A.1 Regression Table
+
+                               Model          Var    Full   Tokenab   Wordab   Syllab   Modsab
+                               GPT-2          PM    0.543    0.533     0.515   0.457    0.517
+                            GPT-2 Med         PM    0.605    0.602     0.581   0.534    0.580
+                            GPT-2 Large       PM    0.611    0.605     0.579   0.556    0.585
+                             GPT-2 XL         PM    0.613    0.610     0.583   0.561    0.590
+                              Llama-3         PM    0.608    0.603     0.586   0.564    0.590
+                             Llama-3 I        PM    0.627    0.619     0.599   0.555    0.602
+                             BabyOPT          PM    0.562    0.550     0.534   0.507    0.542
+                            BabyLlama         PM    0.719    0.702     0.663   0.651    0.701
+                            Mistral v0.3      PM    0.606    0.588     0.563   0.565    0.588
+                            Mistral v0.3 I    PM    0.630    0.618     0.585   0.601    0.618
+                               OLMo           PM    0.655    0.639     0.623   0.612    0.637
+                              OLMo I          PM    0.511    0.505     0.494   0.469    0.481
+                               GPT-2         MPP    0.379    0.325     0.337   0.264    0.370
+                            GPT-2 Med        MPP    0.368    0.309     0.302   0.300    0.356
+                            GPT-2 Large      MPP    0.311    0.265     0.273   0.213    0.302
+                             GPT-2 XL        MPP    0.323    0.249     0.260   0.244    0.310
+                              Llama-3        MPP    0.358    0.316     0.321   0.271    0.351
+                             Llama-3 I       MPP    0.320    0.284     0.291   0.208    0.313
+                             BabyOPT         MPP    0.441    0.433     0.435   0.368    0.432
+                            BabyLlama        MPP    0.310    0.297     0.298   0.281    0.306
+                            Mistral v0.3     MPP    0.325    0.302     0.315   0.239    0.314
+                            Mistral v0.3 I   MPP    0.269    0.238     0.258   0.186    0.256
+                               OLMo          MPP    0.306    0.303     0.296   0.222    0.294
+                              OLMo I         MPP    0.263    0.257     0.253   0.237    0.250
+                               GPT-2         HNPS   0.356    0.343     0.332   0.278    0.349
+                            GPT-2 Med        HNPS   0.654    0.629     0.616   0.540    0.635
+                            GPT-2 Large      HNPS   0.589    0.570     0.554   0.430    0.585
+                             GPT-2 XL        HNPS   0.592    0.587     0.557   0.527    0.589
+                              Llama-3        HNPS   0.542    0.524     0.519   0.485    0.538
+                             Llama-3 I       HNPS   0.452    0.438     0.408   0.359    0.451
+                             BabyOPT         HNPS   0.491    0.457     0.472   0.421    0.450
+                            BabyLlama        HNPS   0.527    0.514     0.466   0.415    0.509
+                            Mistral v0.3     HNPS   0.488    0.476     0.461   0.451    0.458
+                            Mistral v0.3 I   HNPS   0.467    0.441     0.436   0.438    0.434
+                               OLMo          HNPS   0.518    0.500     0.468   0.443    0.513
+                              OLMo I         HNPS   0.411    0.391     0.377   0.290    0.395
+                               GPT-2          DA    0.562    0.554     0.542   0.545    0.549
+                            GPT-2 Med         DA    0.571    0.561     0.552   0.568    0.568
+                            GPT-2 Large       DA    0.541    0.528     0.506   0.533    0.533
+                             GPT-2 XL         DA    0.561    0.553     0.540   0.552    0.555
+                              Llama-3         DA    0.554    0.544     0.532   0.538    0.549
+                             Llama-3 I        DA    0.503    0.493     0.490   0.486    0.496
+                             BabyOPT          DA    0.252    0.242     0.238   0.241    0.237
+                            BabyLlama         DA    0.630    0.616     0.603   0.622    0.623
+                            Mistral v0.3      DA    0.540    0.529     0.526   0.528    0.534
+                            Mistral v0.3 I    DA    0.478    0.469     0.461   0.467    0.467
+                               OLMo           DA    0.467    0.460     0.458   0.449    0.459
+                              OLMo I          DA    0.392    0.384     0.388   0.374    0.385
+
+Table 5: R-sq. scores for each model on each variable. [M etric]ab denotes the R-sq. score when excluding the
+metric; a larger difference from the original score denotes higher significance in contributing to the overall score.
+
+
+
+
+                                                            2509
+A.2 Model Behavior Plots
+A.2.1   Synthetic Data
+
+
+
+
+                           2510
+A.2.2   Mined Data
+
+
+
+
+                     2511
+2512
+2513
+2514
+A.3 Human-Model Agreement Plots
+
+
+
+
+                                  2515
+2516
+2517
+2518
+2519
+2520
+2521
+
