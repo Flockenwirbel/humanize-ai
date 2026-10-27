@@ -1,0 +1,33 @@
+\begin{thebibliography}{4}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Akyurek et~al.(2023)Akyurek, Akyurek, Kalyan, Clark, Wijaya, and Tandon]{akyurek-etal-2023-rl4f}
+Afra~Feyza Akyurek, Ekin Akyurek, Ashwin Kalyan, Peter Clark, Derry~Tanti Wijaya, and Niket Tandon.
+\newblock {RL4F}: Generating natural language feedback with reinforcement learning for repairing model outputs.
+\newblock In \emph{Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)}, pages 7716--7733. Association for Computational Linguistics, 2023.
+\newblock \doi{10.18653/v1/2023.acl-long.427}.
+\newblock URL \url{https://aclanthology.org/2023.acl-long.427/}.
+
+\bibitem[Chakrabarty et~al.(2025{\natexlab{a}})Chakrabarty, Laban, and Wu]{chakrabarty2025lamp}
+Tuhin Chakrabarty, Philippe Laban, and Chien-Sheng Wu.
+\newblock Can {AI} writing be salvaged? mitigating idiosyncrasies and improving human--{AI} alignment in the writing process through edits.
+\newblock arXiv:2409.14509v5, 2025{\natexlab{a}}.
+\newblock URL \url{https://arxiv.org/abs/2409.14509v5}.
+
+\bibitem[Chakrabarty et~al.(2025{\natexlab{b}})Chakrabarty, Laban, and Wu]{chakrabarty2025polish}
+Tuhin Chakrabarty, Philippe Laban, and Chien-Sheng Wu.
+\newblock {AI}-slop to {AI}-polish? aligning language models through edit-based writing rewards and test-time computation.
+\newblock arXiv:2504.07532v3, 2025{\natexlab{b}}.
+\newblock URL \url{https://arxiv.org/abs/2504.07532v3}.
+
+\bibitem[{op7418}()]{humanizerzh}
+{op7418}.
+\newblock {Humanizer-zh}.
+\newblock \url{https://github.com/op7418/Humanizer-zh}.
+\newblock Accessed: October 18, 2026.
+
+\end{thebibliography}

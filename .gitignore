@@ -1,0 +1,7 @@
+# TeX temporary files
+*.aux
+*.out
+*.fdb_latexmk
+*.log
+*.xdv
+*.fls

@@ -1,0 +1,160 @@
+\documentclass{article}
+
+
+% if you need to pass options to natbib, use, e.g.:
+%     \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading neurips_2023
+
+
+% ready for submission
+\usepackage[preprint]{neurips_2023}
+
+
+% to compile a preprint version, e.g., for submission to arXiv, add add the
+% [preprint] option:
+%     \usepackage[preprint]{neurips_2023}
+
+
+% to compile a camera-ready version, add the [final] option, e.g.:
+%     \usepackage[final]{neurips_2023}
+
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[nonatbib]{neurips_2023}
+
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+
+
+\title{Learning Chinese Text Revision Policies via Reinforcement Learning}
+
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to break the
+% lines. Using \AND forces a line break at that point. So, if LaTeX puts 3 of 4
+% authors names on the first line, and the last on the second line, try using
+% \AND instead of \And before the third author name.
+
+
+\author{%
+  Jiahao Liu, Yujie Sun, Jiale Lin \\
+  Department of Computer Science and Technology\\
+  Tsinghua University\\
+  Beijing 100084, China \\
+  \texttt{\{liu-jh24,syj24,ljl24\}@mails.tsinghua.edu.cn} \\
+  % examples of more authors
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \AND
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+}
+
+
+\begin{document}
+
+
+\maketitle
+
+
+\begin{abstract}
+  Large language models can produce fluent Chinese text whose word choice and sentence and paragraph organisation nevertheless feel unnatural to native speakers. Readers may find it difficult to articulate these judgements as explicit editing rules without a linguistic background. This project investigates whether reinforcement learning can train a small language model to generate revision feedback that better reflects reader preferences. We propose a framework in which a trainable feedback model provides revision suggestions to a fixed text generator and receives rewards based on preferences over the revised outputs. We will compare the learned policy with prompting and supervised fine-tuning, evaluating reader preferences.
+\end{abstract}
+
+
+\section{Introduction}
+
+In Chinese text generation tasks, a large language model may produce passages that are grammatically correct and easy to follow, while their word choices, sentence patterns and paragraph organisation still feel unnatural to a native speaker. These judgements are often described as \emph{intuitions} developed through prolonged exposure to language and may be difficult to express as explicit rules. Nevertheless, readers can evaluate the text produced after a revision suggestion is applied, providing a learning signal without having to explain how to improve it. This raises the question of whether a neural model can learn to capture such preferences from reader feedback.
+
+Our central research question is whether reinforcement learning can improve a revision-feedback policy using reader preferences over the resulting text. We propose to train a small feedback model that generates revision suggestions for a fixed text generator. We will optimise the feedback policy according to evaluations of the revised outputs and assess the additional benefit of reinforcement learning using comparisons with prompting and supervised fine-tuning.
+
+\section{Related Work}
+
+Prompt-based editing skills provide instructions and examples that guide the target language model in revising existing text. Humanizer-zh \citep{humanizerzh}, for example, specifies patterns to examine alongside constraints on preserving information and the author's voice. The model interprets these instructions in context and produces a revision. However, the instructions depend on judgements that their authors can explicitly describe, and contextual decisions remain with the target model. Explicit editing rules may also encourage the model to apply the same adjustments across different contexts, replacing the original patterns with a new set of stylistic habits that make the revised text feel even more artificial.
+
+LAMP \citep{chakrabarty2025lamp} collects expert annotations and edits of generated creative writing, providing examples of expression problems and preferred revisions. Building on these data, \emph{AI-Slop to AI-Polish?} \citep{chakrabarty2025polish} trains writing-quality reward models and supervised editors, and uses reward-based selection to improve revisions. These studies demonstrate the value of expert feedback for writing improvement, but do not investigate learning a revision-feedback policy through reinforcement learning from binary human judgements.
+
+RL4F \citep{akyurek-etal-2023-rl4f} provides a framework for learning feedback from revision outcomes. It trains a small feedback model to generate natural-language critiques that a fixed GPT-3 model uses to revise its outputs. Following supervised initialisation, the feedback model is optimised with PPO using rewards computed from the revised outputs. Its experiments cover action planning, summarisation, and alphabetisation, with task-specific metrics providing the rewards. These metrics do not directly measure readers' judgements of naturalness, and the experiments do not establish whether the learned feedback can improve this aspect of expression.
+
+\section{Proposed Method}
+
+\subsection{Framework}
+
+We propose a framework consisting of a trainable feedback model and a fixed text generator. Given a writing task and an initial Chinese passage, the feedback model generates revision suggestions concerning word choice, sentence patterns and paragraph organisation. The generator then applies these suggestions to produce a revised passage.
+
+We plan to use a Qwen model with approximately 4B parameters or larger as the feedback model and a mixed group of large language models containing GLM-5.3, GPT-6, Deepseek-v4.1 (and Opus 5.5 if possible) through APIs as the generator. Human readers evaluate the revised passage, and their feedback is used to update the suggestion generation policy.
+
+\subsection{Human Feedback and Reward}
+
+Human readers are shown the writing task, the original passage and the revised passage, without the revision suggestions or model identities. They provide an overall binary judgement: a reward of \(1\) indicates that the revised expression is acceptable and contains no unacceptable changes to the original content; a reward of \(0\) indicates that either condition is not met. Readers may optionally explain their decisions or suggest changes. We will investigate whether incorporating this additional feedback helps the policy learn more effectively. The reward is assigned to the suggestion that produced the evaluated revision.
+
+As an exploratory alternative, we will consider collecting separate binary judgements on word choice, sentence patterns and paragraph organisation, with their aggregation into a training reward to be determined through the pilot.
+
+Let \(x\) denote the writing task and initial passage, \(c\) a suggestion sampled from the feedback policy \(\pi_\theta\), and \(y\) the revision produced by the fixed generator \(G\). The training objective is
+
+\[
+  J(\theta) = \mathbb E_{x, c\sim\pi_\theta(\cdot|x), y\sim G(\cdot|x, c)}[r(y)].
+\]
+
+This objective encourages suggestions whose execution leads to revisions that receive positive human evaluations.
+
+\subsection{Policy Optimisation}
+
+We will investigate PPO and GRPO for optimising the feedback policy. In an actor-critic PPO implementation, a learned value function estimates expected returns and provides a baseline for advantage estimation. GRPO instead samples multiple suggestions for the same input, obtains a human reward for each resulting revision, and computes advantages from rewards within that group. Both methods update the feedback policy using the outcomes of its suggestions.
+
+We will also consider supervised fine-tuning on suggestions whose resulting revisions receive a reward of \(1\). Each retained training example pairs the original input with its successful suggestion. This comparison will examine whether reward-based policy optimisation offers benefits beyond imitating suggestions selected through the same human evaluation process.
+
+\section{Experimental Plan}
+
+\subsection{Data and Human Evaluation}
+
+We will construct writing tasks from topics extracted from human-written Chinese passages predating 2020, then generate initial passages using language models. Training and test sets will be separated by source and writing task. Human evaluation will follow Section 3, with outputs presented in a randomised order. An initial pilot will determine dataset size and annotation workload.
+
+\subsection{Comparisons}
+
+We will compare Humanizer-zh prompting, supervised fine-tuning, PPO and GRPO, using unrevised passages as a reference. Trainable methods will share the same initial feedback-model checkpoint and human evaluation budget. All methods will revise the same test passages for each generator.
+
+\subsection{Evaluation and Analysis}
+
+We will report the proportion of test revisions receiving a reward of \(1\), examine differences across text types and generators, and analyse failure cases. Subject to feedback availability, we will also investigate whether incorporating optional reader explanations improves learning.
+
+\section{Project Plan}
+
+Our minimum goal is to implement and evaluate one RL-trained feedback policy with a single fixed generator, comparing it with prompt-based editing and filtered supervised fine-tuning on held-out tasks.
+
+We will first prepare the data and conduct a pilot to refine the human evaluation protocol. We will then implement and compare the editing methods, followed by held-out evaluation and analysis. The experiments and demonstration will be prepared for the December presentation, and the findings will be consolidated in the final report.
+
+Expected deliverables include an implementation of the revision framework, trained feedback-model checkpoints, experimental comparisons and a demonstration of the revision process.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\end{document}
