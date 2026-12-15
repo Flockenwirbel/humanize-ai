@@ -1,0 +1,22 @@
+{
+  "projectId": "2f8b1eb9-54bb-4568-b512-7d401f49690b",
+  "targets": {
+    "desk": {
+      "route": "#/desk/<set>",
+      "baselineDraftId": "c2411c6e-15c8-4cd5-b611-a076d10fb811",
+      "activeDraftId": "902d3fb8-c0b6-4d15-92d6-080cfed3b77a",
+      "branches": {
+        "902d3fb8-c0b6-4d15-92d6-080cfed3b77a": "A: light editorial, vermilion accent, white cards, yellow highlighter diff, verdicts centered under cards",
+        "cfff2270-9cde-4a91-a27a-db019f7a8aad": "B: light printed-page spread, ink-blue accent, no cards, hairline column divider, progress in top bar"
+      },
+      "model": "gemini-3.1-pro",
+      "referenceIds": ["1022d9ce-7214-40b5-b2ee-9a3ca84df0bf"],
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        "workbench/static/style.css",
+        "workbench/static/index.html:1:31",
+        "workbench/static/app.js:657:793"
+      ]
+    }
+  }
+}

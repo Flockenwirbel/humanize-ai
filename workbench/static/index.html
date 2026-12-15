@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>工作台</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">工作台</div>
+      <nav id="rooms" aria-label="主要区域">
+        <button data-room="label">标注</button>
+        <button data-room="progress">进度</button>
+        <button data-room="back">后台</button>
+      </nav>
+      <span id="busy" role="status" hidden>请求中</span>
+    </header>
+    <nav id="subnav" aria-label="后台" hidden>
+      <button data-tab="corpus">语料<em data-count="corpus"></em></button>
+      <button data-tab="tasks">写作任务<em data-count="tasks"></em></button>
+      <button data-tab="drafts">初稿<em data-count="drafts"></em></button>
+      <button data-tab="oracle">Oracle 改写<em data-count="oracle"></em></button>
+      <button data-tab="loop">整篇判定</button>
+      <button data-tab="pair">整篇比较</button>
+      <button data-tab="settings">设置</button>
+    </nav>
+    <div id="toast" role="status" hidden></div>
+
+    <main>
+      <!-- 标注：待做的各组 -->
+      <section id="label" hidden>
+        <h1 class="room-title">待标注</h1>
+        <p class="note">按顺序做。每一条判断都会立刻保存，可以随时停下，回来接着做。</p>
+        <div id="sets"></div>
+      </section>
+
+      <!-- 写法归类 -->
+      <section id="patterns" hidden>
+        <div id="pat-item"></div>
+      </section>
+
+      <!-- 细分写法 -->
+      <section id="subpatterns" hidden>
+        <div id="sub-item"></div>
+      </section>
+
+      <section id="solflag" hidden>
+        <div id="sf-item"></div>
+      </section>
+
+      <!-- 段落对比台 -->
+      <section id="desk" hidden>
+        <div id="k-item"></div>
+      </section>
+
+      <!-- 语料 -->
+      <section id="corpus" hidden>
+        <div class="toolbar">
+          <label
+            >文体
+            <select id="c-reg">
+              <option value="">全部</option>
+              <option value="news">新闻</option>
+              <option value="zhihu">知乎</option>
+              <option value="essay">副刊散文</option>
+            </select></label
+          >
+          <label
+            >状态
+            <select id="c-status">
+              <option value="">全部</option>
+              <option value="candidate">候选</option>
+              <option value="pilot">pilot</option>
+              <option value="rejected">已剔除</option>
+            </select></label
+          >
+          <span class="grow"></span>
+          <label>每类保留 <input id="c-keep" type="number" value="20" min="1" /></label>
+          <button id="c-finalize" class="primary">确定 pilot</button>
+        </div>
+        <p id="c-summary" class="note"></p>
+        <p class="note">
+          按抽样顺序排列。剔除表示不适合本次 pilot。确定 pilot 时每类取前 N 篇未剔除的文本，写入
+          data/corpus/pilot.jsonl。
+        </p>
+        <div id="c-list" class="ledger"></div>
+      </section>
+
+      <!-- 写作任务 -->
+      <section id="tasks" hidden>
+        <div class="toolbar">
+          <label
+            >文体
+            <select id="t-reg">
+              <option value="">全部</option>
+              <option value="news">新闻</option>
+              <option value="zhihu">知乎</option>
+              <option value="essay">副刊散文</option>
+            </select></label
+          >
+          <span class="grow"></span>
+          <label>为前 <input id="t-n" type="number" value="5" min="1" /> 篇尚无任务的文本</label>
+          <button id="t-batch" class="primary">批量生成任务</button>
+        </div>
+        <div class="split">
+          <div id="t-list" class="index"></div>
+          <div id="t-detail" class="pane"><p class="empty">在左侧选一篇文本，查看原文并生成任务。</p></div>
+        </div>
+      </section>
+
+      <!-- 初稿 -->
+      <section id="drafts" hidden>
+        <div class="toolbar">
+          <span class="note">这里只列已确认的任务。生成初稿时只发送任务，不发送原文。</span>
+          <span class="grow"></span>
+          <button id="d-batch" class="primary">为尚无初稿的任务生成初稿</button>
+        </div>
+        <div class="split">
+          <div id="d-list" class="index"></div>
+          <div id="d-detail" class="pane"><p class="empty">在左侧选一个任务。</p></div>
+        </div>
+      </section>
+
+      <!-- Oracle -->
+      <section id="oracle" hidden>
+        <p class="note">你手写修改建议，同一生成器据此改写。建议只发给生成器，评审时看不到。</p>
+        <div class="split">
+          <div id="o-list" class="index"></div>
+          <div id="o-detail" class="pane"><p class="empty">在左侧选一篇初稿，写下修改建议。</p></div>
+        </div>
+      </section>
+
+      <!-- 整篇判定 -->
+      <section id="loop" hidden>
+        <div id="l-item"></div>
+      </section>
+
+      <!-- 整篇比较 -->
+      <section id="pair" hidden>
+        <div id="x-item"></div>
+      </section>
+
+      <!-- 进度 -->
+      <section id="stats" hidden>
+        <h1 class="room-title">进度</h1>
+        <div id="s-body"></div>
+      </section>
+
+      <!-- 设置 -->
+      <section id="settings" hidden>
+        <h2>模型服务</h2>
+        <p class="note">
+          在项目根目录的 .env 中填写（参见 .env.example），改完点“重新读取
+          .env”。密钥只显示末四位，不写入数据库和调用记录。
+        </p>
+        <div id="p-status"></div>
+        <div class="toolbar"><button id="p-reload">重新读取 .env</button></div>
+
+        <h2>提示词</h2>
+        <div class="toolbar">
+          <label
+            >用途
+            <select id="pr-kind">
+              <option value="task">任务构造</option>
+              <option value="task_free">任务构造（自由写作）</option>
+              <option value="task_light">任务构造（只给事实）</option>
+              <option value="draft">初稿</option>
+              <option value="draft_search">初稿（联网）</option>
+              <option value="feedback">修改建议（模拟）</option>
+              <option value="revise">改写</option>
+              <option value="revise_search">改写（联网）</option>
+              <option value="check_a">检查员 A（信息）</option>
+              <option value="pushback_a">退回写作者</option>
+              <option value="judge">评判（对照原文写建议）</option>
+              <option value="judge_retry">评判（再写一轮）</option>
+              <option value="check_b">检查员 B（建议）</option>
+              <option value="pushback_b">退回评判</option>
+              <option value="screen">预筛（对照原文）</option>
+              <option value="check_keep">检查员 A（对照初稿）</option>
+              <option value="pushback_length">退回写作者（篇幅）</option>
+              <option value="pushback_style">退回写作者（写法数字）</option>
+            </select></label
+          >
+          <label
+            >版本
+            <select id="pr-version"></select
+          ></label>
+        </div>
+        <p class="note">
+          占位符：任务构造（两种）用 {register} {title} {chars} {text}；初稿（两种）用 {task}；改写用 {task} {draft}
+          {feedback}。保存后新建一个版本，之后的调用都用最新版本。
+        </p>
+        <textarea id="pr-body" rows="18" class="code"></textarea>
+        <div class="toolbar">
+          <input id="pr-note" placeholder="版本说明（可选）" class="grow" /><button id="pr-save" class="primary">
+            保存为新版本
+          </button>
+        </div>
+
+        <h2>调用记录</h2>
+        <div id="calls"></div>
+      </section>
+    </main>
+
+    <dialog id="dlg">
+      <div id="dlg-body"></div>
+      <form method="dialog"><button>关闭</button></form>
+    </dialog>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

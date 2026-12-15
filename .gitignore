@@ -1,7 +1,32 @@
-# TeX temporary files
+# Secrets (.env.example is tracked: placeholders only)
+.env
+.env.*
+!.env.example
+
+# Data: generated outputs, adapters, API usage logs, the user's own texts, the workbench DB (1.5 GB; copies on /Volumes/Fedor/archive/humanize-ai)
+data/
+examples/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+*.egg-info/
+
+# Claude Code: project settings (the Prettier hook) are tracked, personal overrides are not
+.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# TeX build files
 *.aux
 *.out
 *.fdb_latexmk
 *.log
 *.xdv
 *.fls
+*.synctex.gz
