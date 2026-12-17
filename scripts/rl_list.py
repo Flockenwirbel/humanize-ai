@@ -97,6 +97,9 @@ elif mode == "rows":
         else:
             x, r = s["text"], None
         rows.append({"id": i, "sid": s["source_id"], "register": s["register"], "input": dr, "text": x, "r": r})
+        if r is not None:  # components for ADV_MODE split / pareto (2026-12-16): human, grammar/word, meaning, rules (length + copy)
+            rows[-1]["c"] = (H[i]["h"], C[i]["gw"], C[i]["m"],
+                             -(10 * (0.85 - L) if L < 0.85 else 0) - float(os.environ.get("COPYW", 0)) * cp4(x, dr))
     g = defaultdict(list)
     for r in rows:
         if r["r"] is not None:
@@ -108,7 +111,56 @@ elif mode == "rows":
     for r in rows:
         g[r["sid"]].append(r["r"])
     dev = [r["r"] - st.mean(g[r["sid"]]) for r in rows]
-    if (
+    mode_adv = os.environ.get("ADV_MODE", "sum")
+    if mode_adv in ("split", "pareto"):
+        # 2026-12-16 user "try'em": change how a group's rewrites are compared, instead of one weighted sum.
+        # split: center each component within its draft group, scale each by its own spread, then average (equal say each).
+        # pareto: a rewrite's score = (# group members it beats on all of human, grammar/word, meaning) - (# that beat it),
+        #         over group size; plus the rules component (length, copy) scaled the same way, so the hard rules still bind.
+        # Unscored rows get the group's lowest value minus one spread.
+        gi = defaultdict(list)
+        for k, r in enumerate(rows):
+            gi[r["sid"]].append(k)
+        sc_dev = [None] * len(rows)
+        if mode_adv == "split":
+            parts = []
+            for j in range(4):
+                v = [None] * len(rows)
+                for ks in gi.values():
+                    xs = [rows[k]["c"][j] for k in ks if "c" in rows[k]]
+                    for k in ks:
+                        if "c" in rows[k]:
+                            v[k] = rows[k]["c"][j] - st.mean(xs)
+                s_ = st.pstdev([a for a in v if a is not None]) or 1.0
+                parts.append([a / s_ if a is not None else None for a in v])
+            for k in range(len(rows)):
+                if "c" in rows[k]:
+                    sc_dev[k] = sum(p[k] for p in parts) / 4
+        else:
+            rule = [None] * len(rows)
+            for ks in gi.values():
+                sk = [k for k in ks if "c" in rows[k]]
+                for k in sk:
+                    a = rows[k]["c"]
+                    win = sum(all(a[j] >= rows[o]["c"][j] for j in range(3)) and any(a[j] > rows[o]["c"][j] for j in range(3))
+                              for o in sk if o != k)
+                    lose = sum(all(rows[o]["c"][j] >= a[j] for j in range(3)) and any(rows[o]["c"][j] > a[j] for j in range(3))
+                               for o in sk if o != k)
+                    sc_dev[k] = (win - lose) / max(1, len(sk) - 1)
+                    rule[k] = a[3] - st.mean(rows[o]["c"][3] for o in sk)
+            s_ = st.pstdev([a for a in rule if a is not None]) or 1.0
+            s2 = st.pstdev([a for a in sc_dev if a is not None]) or 1.0
+            for k in range(len(rows)):
+                if sc_dev[k] is not None:
+                    sc_dev[k] = sc_dev[k] / s2 + rule[k] / s_
+        for ks in gi.values():
+            have = [sc_dev[k] for k in ks if sc_dev[k] is not None]
+            lo = (min(have) - 1) if have else 0.0
+            m = st.mean([sc_dev[k] if sc_dev[k] is not None else lo for k in ks])
+            for k in ks:
+                dev[k] = (sc_dev[k] if sc_dev[k] is not None else lo) - m
+        print("adv mode", mode_adv, end="; ")
+    if mode_adv == "sum" and (
         os.environ.get("DECOPY", "1") == "1"
     ):  # findings §24/§26: grammar/word and meaning pay for copying the clean draft; remove the pooled within-draft slope
 
@@ -258,6 +310,18 @@ elif mode == "evalstats":
         stop.append("meaning lower")
     if ci["copy"][1] > 0.03:
         stop.append("copy > SFT + 3 pt")
+    if os.environ.get("STOP_MODE") == "fatal":  # 2026-12-15 line K (user: "only fatal failure triggers the gates"); start C2 ep4 =
+        # single-text 5.65, side meaning 0.77, gw 7.30
+        stop = [
+            r
+            for r, bad in (
+                ("fatal: meaning < 0.60", side["M"][2] < 0.60),
+                ("fatal: grammar/word < 6.0", side["M"][1] < 6.0),
+                ("fatal: single-text Sol < 4.5", sol < 4.5),
+                ("fatal: copy back above SFT + 3 pt", ci["copy"][1] > 0.03),
+            )
+            if bad
+        ]
     s = {
         "label": label,
         "n": len(M),

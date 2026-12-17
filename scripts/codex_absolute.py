@@ -22,7 +22,7 @@ PROMPT = (
     "先用几句话说明理由（引用原文词句），最后一行只写：评分：N（N 为 1 到 10 的整数，10 = 确定是真人写的，1 = 确定是AI写的或AI润色过的）\n\n"
     "【文本】\n{text}"
 )
-REG = {"essay": "报纸副刊散文", "zhihu": "知乎回答"}
+REG = {"essay": "报纸副刊散文", "zhihu": "知乎回答", "news": "新闻", "fiction": "小说"}  # news/fiction: genre test 12-16
 if (
     os.environ.get("SOL_PROMPT") == "v2"
 ):  # 2026-12-14 user: v1 rewards cutting (its AI tells are all deletable lines) -> judge the writing, not the amount

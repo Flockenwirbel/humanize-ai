@@ -1051,6 +1051,92 @@ def solflag_mark(m: PatIn):
     return {"ok": True}
 
 
+BLIND = ROOT / "data/arms/blind"  # 2026-12-16 user: blind ranking of 4 versions per draft (draft, SFT, GRPO, Opus), 10 drafts
+BLIND_N = 10
+
+
+def blind_items():
+    items = [x for b in range(6) for x in json.load(open(BLIND / f"batch{b}.json", encoding="utf-8"))]
+    random.Random(16).shuffle(items)
+    return items[:BLIND_N]
+
+
+def blind_done():
+    f = BLIND / "human.jsonl"
+    return {json.loads(l)["source_id"] for l in open(f, encoding="utf-8")} if f.exists() else set()
+
+
+@app.get("/blind")
+def blind_page():
+    return FileResponse(STATIC / "blind.html")
+
+
+@app.get("/api/blind/next")
+def blind_next():
+    items, done = blind_items(), blind_done()
+    todo = [x for x in items if x["source_id"] not in done]
+    if not todo:
+        return {"done": True, "total": len(items)}
+    x = todo[0]
+    return {"done": False, "total": len(items), "finished": len(items) - len(todo), "source_id": x["source_id"],
+            "texts": [{"label": "甲乙丙丁"[k], "key": L, "text": x["texts"][L]} for k, L in enumerate("ABCD")]}
+
+
+class BlindVerdict(BaseModel):
+    source_id: str
+    rank: dict  # key (A-D) -> 1..4, 1 = most like a person wrote it
+    mistakes: dict  # key -> free note on clear mistakes ("" if none)
+    note: str = ""
+
+
+@app.post("/api/blind/verdict")
+def blind_verdict(v: BlindVerdict):
+    if set(v.rank) != set("ABCD") or not all(r in (1, 2, 3, 4) for r in v.rank.values()):  # ties allowed (user, 12-16)
+        raise HTTPException(400, "四篇都要给名次（1–4，可以并列）")
+    if v.source_id in blind_done():
+        raise HTTPException(400, "这一篇已经交过了")
+    with open(BLIND / "human.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(v.model_dump(), ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
+READ = ROOT / "data/arms/read"  # 2026-12-16 user: blind single-text read, 10 K-r10 + 10 SFT test rewrites (20 drafts)
+
+
+def read_done():
+    f = READ / "human.jsonl"
+    return {json.loads(l)["n"] for l in open(f, encoding="utf-8")} if f.exists() else set()
+
+
+@app.get("/read")
+def read_page():
+    return FileResponse(STATIC / "read.html")
+
+
+@app.get("/api/read/next")
+def read_next():
+    items, done = json.load(open(READ / "items.json", encoding="utf-8")), read_done()
+    todo = [x for x in items if x["n"] not in done]
+    if not todo:
+        return {"done": True, "total": len(items)}
+    return {"done": False, "total": len(items), "finished": len(items) - len(todo), **todo[0]}
+
+
+class ReadVerdict(BaseModel):
+    n: int
+    human: bool  # reads as written by a person
+    note: str = ""
+
+
+@app.post("/api/read/verdict")
+def read_verdict(v: ReadVerdict):
+    if v.n in read_done():
+        raise HTTPException(400, "这一篇已经交过了")
+    with open(READ / "human.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(v.model_dump(), ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
 def main():
     import uvicorn
 

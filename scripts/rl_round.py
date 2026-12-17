@@ -49,6 +49,9 @@ if mode == "prompts":
     ):  # 2026-12-15 teacher-guided GRPO: only drafts with a usable Gemini rewrite (data/rl/teacher.json)
         tk = json.load(open(os.environ["TEACHER"], encoding="utf-8"))
         pool = [t for t in pool if t["source_id"] in tk]
+    if os.environ.get("EXCLUDE"):  # 2026-12-15 line K: leave out the drafts the start model was trained on (jsonl with "id")
+        ex = {json.loads(l)["id"] for f in os.environ["EXCLUDE"].split(",") for l in open(f, encoding="utf-8")}
+        pool = [t for t in pool if t["source_id"] not in ex]
     out = []
     for reg, n in (("essay", 75), ("zhihu", 225)):
         c = sorted((t for t in pool if t["register"] == reg), key=lambda t: t["source_id"])

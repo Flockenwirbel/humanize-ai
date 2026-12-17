@@ -1,4 +1,4 @@
-# Current state (2026-12-15)
+# Current state (2026-12-16)
 
 What holds now. Where an older document says otherwise, this page wins; the history is in [timeline.md](timeline.md) and [log/](log/).
 
@@ -22,7 +22,7 @@ Make the Qwen3-4B direct writer usable through RL. It rewrites a DeepSeek draft 
 
 ## Judge
 
-- **Sol** = gpt-6.2-sol through the API relay only, medium effort. Answers without reasoning are rejected and retried (`scripts/sol_call.py`).
+- **Sol** = gpt-6.2-sol through the Codex subscription on the Mac (user, 12-16: the API relay kept failing), medium effort. Answers without reasoning are rejected and retried (`scripts/sol_call.py`).
 - **Single-text prompt:** v1 (`scripts/codex_absolute.py`; AUC 0.96 human vs draft). v5 was tested and rejected.
 - **Side-by-side check:** rotated passes for human-likeness, meaning and grammar/word (`scripts/sol_list.py`); a model comparison uses 8 + 8 passes.
 - Sol detects human vs AI text well. It is not the user's taste: it scores the shape of the whole text, and the user cleared 41 of the 44 sentences it complained about.
@@ -31,7 +31,11 @@ Make the Qwen3-4B direct writer usable through RL. It rewrites a DeepSeek draft 
 
 - RL lines D–H all trade meaning for human-likeness and stop on the meaning rule.
 - C1 (clean data, s4r7m6 recipe) is not better than s4r7m6. Both students edit the draft instead of rewriting it: on their own training drafts they keep 0.46 of the draft's 4-grams vs the targets' 0.30, and reach 0.76 × draft vs the targets' 0.93.
-- **Running:** C2, the same clean data with stronger training (LR 3e-4, 6 epochs); eval at epochs 2, 4 and 6. It replaces s4r7m6 only if single-text Sol is higher with the 95 % range above 0, meaning is not lower, and the share ≥ 0.85 × draft is not lower.
+- C2 (same clean data, LR 3e-4, 6 epochs) rewrites instead of editing but makes many more errors; epoch 4 vs s4r7m6: usable 11 vs 12, meaning and grammar/word clearly lower (findings §32). **s4r7m6 stays the start.**
+- The user's frame (12-15): accept the 4B's limit and get the best out of it; RL should aim at keeping meaning and avoiding errors.
+- **Line K (12-16, findings §34):** GRPO from C2 ep4, 10 rounds: usable 15–20 / 120 vs s4r7m6 6–13, more human, still more grammar/word mistakes. Best kept models: rl_k8, rl_k10.
+- **Proposal arms (findings §33):** draft, Humanizer-zh, untrained 4B, and every rewriter given the inferred taste score at draft level; Opus with only "humanize it" is best (8/30 usable, almost no errors).
+- **Now (12-16):** the student's mistakes are real and minimal repair keeps the human style (§36); repair-training pilot running (`docs/plans/repair-preference-plan.md`). GRPO ranking variants not adopted (§35).
 
 ## Rules in force
 

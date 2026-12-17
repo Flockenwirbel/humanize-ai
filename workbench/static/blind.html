@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>盲评排序</title>
+    <style>
+      body {
+        font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif;
+        margin: 0;
+        background: #f6f5f2;
+        color: #222;
+      }
+      header {
+        padding: 12px 20px;
+        background: #fff;
+        border-bottom: 1px solid #ddd;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+      header p {
+        margin: 4px 0 0;
+        color: #555;
+        font-size: 14px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        padding: 16px 20px 120px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        padding: 14px 16px;
+      }
+      .card h2 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+      .text {
+        font-size: 16px;
+        line-height: 1.85;
+        white-space: pre-wrap;
+      }
+      .ctl {
+        margin-top: 12px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .ctl button {
+        padding: 4px 12px;
+        border: 1px solid #aaa;
+        background: #fff;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .ctl button.on {
+        background: #2d5;
+        color: #fff;
+        border-color: #2d5;
+      }
+      .ctl input {
+        flex: 1;
+        min-width: 200px;
+        padding: 4px 6px;
+      }
+      footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #fff;
+        border-top: 1px solid #ddd;
+        padding: 10px 20px;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      footer input {
+        flex: 1;
+        padding: 6px;
+      }
+      footer button {
+        padding: 8px 20px;
+        font-size: 16px;
+      }
+      #msg {
+        color: #c33;
+      }
+      .text .same {
+        color: #9a9a9a;
+      }
+      .text mark {
+        background: #ffe9a8;
+        color: #111;
+      }
+      .text.plain .same {
+        color: inherit;
+      }
+      .text.plain mark {
+        background: none;
+      }
+      @media (max-width: 1000px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>盲评排序</b> <span id="prog"></span>
+      <label style="margin-left: 16px"
+        ><input type="checkbox" id="hi" checked /> 标出差异（黄底 = 这一篇独有的说法，灰字 =
+        和别的某一篇相同的片段）</label
+      >
+      <p>
+        同一个题目的四篇文章，来源都藏起来了、顺序随机。按"像不像一个真人写的"排名次：1 = 最像人写的，4 =
+        最不像。分不出高下的可以给同一个名次（比如三篇都好、一篇差：三篇给 1，差的给
+        4）。看到明显的语病、用错的词、读不通的句子，可以在下面记一笔（可不填）。
+      </p>
+    </header>
+    <div class="grid" id="grid"></div>
+    <footer>
+      <input id="note" placeholder="整组备注（可不填）" />
+      <span id="msg"></span>
+      <button id="submit">提交这一组</button>
+    </footer>
+    <script>
+      let cur = null,
+        rank = {};
+      const N = 5; // a character is "same" when it lies inside a 5-character run that also occurs in one of the other texts
+      const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+      function marked(text, others) {
+        const grams = new Set();
+        for (const o of others) for (let i = 0; i + N <= o.length; i++) grams.add(o.slice(i, i + N));
+        const same = new Array(text.length).fill(false);
+        for (let i = 0; i + N <= text.length; i++)
+          if (grams.has(text.slice(i, i + N))) for (let j = i; j < i + N; j++) same[j] = true;
+        let out = "",
+          k = 0;
+        while (k < text.length) {
+          let e = k;
+          while (e < text.length && same[e] === same[k]) e++;
+          const seg = esc(text.slice(k, e));
+          out += same[k] ? `<span class="same">${seg}</span>` : `<mark>${seg}</mark>`;
+          k = e;
+        }
+        return out;
+      }
+      document.addEventListener("change", (e) => {
+        if (e.target.id === "hi")
+          document.querySelectorAll(".text").forEach((t) => t.classList.toggle("plain", !e.target.checked));
+      });
+      async function load() {
+        const r = await (await fetch("/api/blind/next")).json();
+        const g = document.getElementById("grid");
+        if (r.done) {
+          g.innerHTML = `<div class="card">全部 ${r.total} 组都评完了，谢谢！</div>`;
+          document.querySelector("footer").style.display = "none";
+          document.getElementById("prog").textContent = "";
+          return;
+        }
+        cur = r;
+        rank = {};
+        document.getElementById("prog").textContent = `第 ${r.finished + 1} / ${r.total} 组`;
+        document.getElementById("note").value = "";
+        document.getElementById("msg").textContent = "";
+        g.innerHTML = "";
+        for (const t of r.texts) {
+          const c = document.createElement("div");
+          c.className = "card";
+          c.innerHTML = `<h2>${t.label}</h2><div class="text"></div><div class="ctl">名次：${[1, 2, 3, 4]
+            .map((n) => `<button data-k="${t.key}" data-n="${n}">${n}</button>`)
+            .join("")}<input data-m="${t.key}" placeholder="明显的错（可不填）" /></div>`;
+          c.querySelector(".text").innerHTML = marked(
+            t.text,
+            r.texts.filter((o) => o !== t).map((o) => o.text),
+          );
+          c.querySelector(".text").classList.toggle("plain", !document.getElementById("hi").checked);
+          g.appendChild(c);
+        }
+        g.querySelectorAll("button[data-k]").forEach((b) =>
+          b.addEventListener("click", () => {
+            const k = b.dataset.k,
+              n = +b.dataset.n;
+            rank[k] = n;
+            g.querySelectorAll("button[data-k]").forEach((x) =>
+              x.classList.toggle("on", rank[x.dataset.k] === +x.dataset.n),
+            );
+          }),
+        );
+        window.scrollTo(0, 0);
+      }
+      document.getElementById("submit").addEventListener("click", async () => {
+        const msg = document.getElementById("msg");
+        if (Object.keys(rank).length !== 4) {
+          msg.textContent = "四篇都要给名次（可以并列）";
+          return;
+        }
+        const mistakes = {};
+        document.querySelectorAll("input[data-m]").forEach((i) => (mistakes[i.dataset.m] = i.value.trim()));
+        const res = await fetch("/api/blind/verdict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source_id: cur.source_id,
+            rank,
+            mistakes,
+            note: document.getElementById("note").value.trim(),
+          }),
+        });
+        if (!res.ok) {
+          msg.textContent = (await res.json()).detail || "提交失败";
+          return;
+        }
+        load();
+      });
+      load();
+    </script>
+  </body>
+</html>

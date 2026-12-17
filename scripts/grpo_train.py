@@ -42,6 +42,23 @@ def enc(reg, inp, target):
     return (pi + ti)[:MAXLEN], len(pi)
 
 
+# 2026-12-16 idea #5 (user approved): SPANS = json {row id: [wrong phrases quoted by Sol's checks]}; tokens overlapping the first
+# occurrence of each phrase get advantage adv - SPANW, the rest keep adv. Off when SPANS is unset.
+SPANS = json.load(open(os.environ["SPANS"], encoding="utf-8")) if os.environ.get("SPANS") else {}
+SPANW = float(os.environ.get("SPANW", 1.0))
+
+
+def span_mask(target, phrases, n):
+    """0/1 per response token (n tokens after truncation): 1 where the token overlaps a flagged phrase."""
+    off = tok(target + "<|im_end|>", add_special_tokens=False, return_offsets_mapping=True)["offset_mapping"]
+    cut = []
+    for q in phrases:
+        i = target.find(q)
+        if i >= 0:
+            cut.append((i, i + len(q)))
+    return torch.tensor([float(any(a < e and s < b for s, e in cut)) for a, b in off][:n])
+
+
 def tok_logp(model, ids, np_):
     """Per-token log p(response token | prefix)."""
     x = torch.tensor([ids], device="cuda")
@@ -51,10 +68,19 @@ def tok_logp(model, ids, np_):
 
 
 rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
-rows = [r for r in rows if abs(r["adv"]) > 1e-6]  # zero-advantage samples carry no policy gradient
+rows = [r for r in rows if abs(r["adv"]) > 1e-6 or SPANS.get(r.get("id"))]  # zero-advantage samples carry no policy gradient
 out = sys.argv[2]
 os.makedirs(out, exist_ok=True)
-data = [(*enc(r["register"], r["input"], r["text"]), float(r["adv"])) for r in rows]
+data = []
+for r in rows:
+    ids, np_ = enc(r["register"], r["input"], r["text"])
+    a = torch.full((len(ids) - np_,), float(r["adv"]))
+    if SPANS.get(r.get("id")):
+        a = a - SPANW * span_mask(r["text"], SPANS[r["id"]], len(ids) - np_)
+    data.append((ids, np_, a))
+if SPANS:
+    m = [float((d[2] != rows[i]["adv"]).float().mean()) for i, d in enumerate(data)]
+    print(f"span tokens: {sum(m) / len(m):.4f} of response tokens; rows with spans {sum(x > 0 for x in m)}/{len(m)}")
 
 model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype=torch.bfloat16)
 if os.environ.get("BASE_ADAPTER"):
@@ -102,6 +128,7 @@ for ep in range(EPOCHS):
     random.Random(ep).shuffle(order)
     for k, j in enumerate(order):
         ids, np_, adv = data[j]
+        adv = adv.cuda()
         lp = tok_logp(model, ids, np_)
         lr_ = ref[j].cuda()
         ratio = torch.exp(lp - old[j].cuda())

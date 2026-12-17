@@ -78,3 +78,142 @@ On all 300 round-1 drafts (SFT's own samples, side-by-side scores) the reward hu
 ## 31. Clean-data SFT (C1, 2026-12-15)
 
 - 4B, s4r7m6 recipe, 547 clean pairs (reasoned Sol 2-pass ≥ 7, gist, length ≥ 0.85). eval30 × 4 vs s4r7m6 same run (bootstrap over drafts): single-text Sol 5.85 vs 5.64, +0.21 (95 % −0.05…+0.47); ≥ 7 39 % vs 36 %; side human +0.29 (−0.09…+0.66); meaning −4.9 pts (−13…+3); gw −0.13 (−0.40…+0.16); copy +0.3 pt; length 0.79 vs 0.81, ≥ 0.85 28 % vs 40 % (−0.225…−0.008); usable 5 vs 9 (−10…+2 pts). **Pre-registered rule: not better (Sol range includes 0).** 33 C1 outputs pass Sol ≥ 7 and meaning but are < 0.85 × draft.
+- Both students write short even on their own training drafts (C1 ep3 0.76 × draft vs targets 0.93; s4r7m6 0.81) and keep more of the draft's 4-grams than their targets (0.46 vs 0.30; output–target 0.26). Thinking mode on: the trained students skip the reasoning block (1/240), lengths unchanged.
+
+## 32. Stronger SFT on clean data (C2, 2026-12-15)
+
+- Same 547 pairs, LR 3e-4, 6 epochs: train loss 0.15, held-out loss 1.66 (step 100) → 2.62 (end). On eval30 the draft anchoring breaks: 4-gram share with draft ep2 0.43 / ep4 0.30 / ep6 0.28 (C1 0.42), length 0.78 / 0.85 / 0.90; no memorised training text leaks in.
+- Reading 3 full ep6 rewrites: real restructuring in the student's own words, but 4–6 clear errors per text incl. meaning flips (温宿: 园子里的树没有生命; legend declared a later invention). Same pattern as RD2 on 12-10 (same recipe): less copying bought with damage.
+- **ep4 vs s4r7m6 (eval30 × 4, same run): usable 11 vs 12; single-text Sol 5.65 vs 5.66; human +0.17 (−0.33…+0.67); meaning −8.9 pt (−17.9…−0.3); grammar/word −0.84 (−1.15…−0.55); copy −10 pt; length 0.87. Stop rule "meaning lower". s4r7m6 stays the start.**
+
+## 33. Proposal arms on eval30 (2026-12-15, reasoned single-text Sol × 2 + side by side 8+8, s4r7m6 scored in the same run)
+
+- **Unrevised draft** (30): single-text Sol 3.38, ≥ 7 0/30, usable 0; side-by-side human 2.51 vs s4r7m6 6.27, gw 9.63, meaning 1.00 (trivially).
+- **Humanizer-zh prompting** (deepseek-flash + SKILL.md @ f4518a8, 29 of 30 returned): keeps 98–99 % of the draft; Sol 3.69, ≥ 7 1/29, usable 1/29; side human 2.51 (= draft), gw 9.79.
+- **Untrained Qwen3-4B, our prompt** (114 scored): median draft 4-gram share 0.96, 93/120 ≥ 0.9, 3 identical; Sol 3.66, usable 3/114, side human 2.88.
+- s4r7m6 usable in these runs: 8/120, 10/120 (12/120 in the C2 ep4 run) — run-to-run spread of the SFT reference.
+- **Contrast group (user, 12-15): original → {Opus subagent, GPT = gpt-6.2-sol, Gemini = gemini-4-hydrogen} → Sol, each with (a) inferred taste v4 + rewrite instruction, (b) only "请把这篇文章改得像人写的。"; DeepSeek + taste v4 too. One rewrite per draft (30).**
+
+  | arm                                             | usable   | Sol      | side human | gw       | meaning  | len  |
+  | ----------------------------------------------- | -------- | -------- | ---------- | -------- | -------- | ---- |
+  | DeepSeek + taste                                | 1/29     | 3.59     | 2.58       | 9.74     | 1.00     | 0.99 |
+  | Opus + taste                                    | 1/30     | 3.88     | 2.66       | 9.78     | 1.00     | 1.01 |
+  | Gemini + taste                                  | 1/30     | 3.95     | 2.71       | 9.72     | 1.00     | 1.05 |
+  | GPT + taste                                     | 1/30     | 3.92     | 3.37       | 9.72     | 0.99     | 1.05 |
+  | **Opus + "humanize it"**                        | **8/30** | **5.95** | **5.70**   | **9.75** | **0.96** | 0.86 |
+  | Gemini + "humanize it" (preface/notes stripped) | 2/30     | 4.03     | 3.30       | 9.40     | 1.00     | 1.11 |
+  | GPT + "humanize it"                             | 1/30     | 4.13     | 3.64       | 9.81     | 0.85     | 1.05 |
+
+  The taste document makes every rewriter timid (barely edits, draft-level scores). With the plain prompt only Opus rewrites; it is the only arm, student or not, that is human-like with almost no errors. Unstripped Gemini plain (21/30 with a preface and change notes) scored 1.62. GPT is the judge's own model family.
+
+## 34. Line K: GRPO from C2 ep4, 10 rounds (2026-12-15/16)
+
+Eval30, 4 rewrites per draft, s4r7m6 rescored in every run. Rounds 3–10 used both boxes (paratera2 wrote half of each round's samples). Sol hit the relay key's usage cap twice (22:38 and 05:46); rounds 2 and 9–10 were rescored after the cap was raised.
+
+|       | usable | Sol  | side human | gw   | meaning | len  | s4r7m6 usable (same run) |
+| ----- | ------ | ---- | ---------- | ---- | ------- | ---- | ------------------------ |
+| K-r1  | 13/120 | 5.85 | 5.57       | 7.07 | 0.75    | 0.86 | 11                       |
+| K-r2  | 17/120 | 5.83 | 5.66       | 7.40 | 0.78    | 0.85 | 12                       |
+| K-r3  | 17/120 | 5.90 | 5.46       | 7.43 | 0.83    | 0.86 | 13                       |
+| K-r4  | 18/120 | 5.58 | 5.73       | 7.18 | 0.79    | 0.84 | 7                        |
+| K-r5  | 20/120 | 5.51 | 5.59       | 7.30 | 0.80    | 0.86 | 6                        |
+| K-r6  | 18/119 | 5.53 | 5.76       | 7.39 | 0.77    | 0.84 | 7                        |
+| K-r7  | 16/120 | 5.67 | 5.50       | 7.54 | 0.83    | 0.83 | 6                        |
+| K-r8  | 19/120 | 5.67 | 5.84       | 7.52 | 0.82    | 0.84 | 6                        |
+| K-r9  | 15/120 | 5.61 | 5.62       | 7.64 | 0.80    | 0.86 | 10                       |
+| K-r10 | 18/119 | 5.80 | 5.70       | 7.59 | 0.83    | 0.84 | 6                        |
+
+Plateau at 15–20 usable from round 2 on, vs s4r7m6 6–13. K reads more human than s4r7m6 (up to +0.75, round 8) but keeps more grammar/word mistakes (gap −1.1 → about −0.5) and slightly less meaning. Sol's absolute level drifted down during the night (s4r7m6 Sol 5.8 → 4.7–5.0); compare within a row. No fatal gate fired. Kept: rl_k8 (restored from paratera2 after the loop's cleanup deleted it on paratera 1), rl_k9, rl_k10.
+
+## 35. GRPO ranking variants, one round from K-r8 on the round-9 data (2026-12-16)
+
+Same start (rl_k8), same 1,800 scored samples (round 9), same settings; only the within-group comparison differs (`ADV_MODE` in `rl_list.py rows`). Rebuilding the weighted-sum signal reproduced the original rows_k9 byte for byte. Agreement of the new signals with the weighted sum: per-score 0.87 (187 sign flips), "gives nothing up" (Pareto dominance on human / gw / meaning + rules) 0.60 (412 flips).
+
+| one round from K-r8            | usable | Sol  | side human | gw   | meaning | len  |
+| ------------------------------ | ------ | ---- | ---------- | ---- | ------- | ---- |
+| weighted sum (= K-r9, control) | 10/105 | 5.20 | 5.60       | 7.63 | 0.80    | 0.86 |
+| per-score ranking              | 17/120 | 5.55 | 5.62       | 7.44 | 0.80    | 0.86 |
+| "gives nothing up"             | 19/119 | 5.66 | 5.67       | 7.30 | 0.75    | 0.86 |
+
+s4r7m6 in the same runs: 2–4/120. Both variants raise usable through higher Sol, but grammar/word gets worse and "gives nothing up" loses meaning — the opposite of their purpose. The control lost 15 items to relay answers without reasoning. One round each; not adopted.
+
+## 36. The student's mistakes are real, and minimal repair keeps the human style (2026-12-16)
+
+- 5 human-reading, error-heavy K-r10 eval rewrites (side human 6.6–7.3, gw 5.3–6.8). A second model (Sonnet subagent) checked each mistake Sol attributed to them: 19 real, 2 acceptable, 0 false alarms, 6 more real ones Sol missed (mixed sentence patterns, wrong collocations, a reversed fact). The trade-off is a capability limit, not a judge artifact.
+- Minimal repair of those 5 (only the real mistakes, 0.4–1.7 % of characters): gw 6.17 → 8.30, side human 7.21 → 7.42, single-text Sol 5.75 → 6.30, Sol ≥ 7 1/4 → 3/5; usable 0 → 1/5 (the rest fail length 0.82–0.84).
+- Repairer choice: DeepSeek on the same 5 changed 1.5–5.4 % of characters, inserted a clause the author never wrote, and failed 1 of 5 → Sonnet subagents repair.
+- Pilot pool: 100 K round-10 training rewrites (gw ≤ 7.5, side human ≥ 6, meaning ≥ 0.5, one per draft), repaired by 10 Sonnet subagents. Gates: 28 pass with length ≥ 0.85 (the rewrites are short: median 0.80 → 0.81 after repair); 62 pass with changed ≤ 5 % and not shorter (absolute length gate off for the pilot). Two arms from K-r10 (merged, = reference): preference training (repaired > original, BETA 0.1, ALPHA 1.0) and imitation of the repaired texts. Scoring pending.
+
+## 37. Examiner checks: significance under Sol, and an independent blind judge (2026-12-16)
+
+- **Under Sol (`scripts/usable_ci.py`, per-draft bootstrap, policy vs s4r7m6 in the same run):** K ahead in 10 of 10 runs (sign test p = 0.001); per-run gap +1.7 to +10.4 pt, 95 % range excludes 0 in 6 of 10; final K-r10 15.1 % vs 5.8 % [+0.9, +17.8].
+- **Independent blind judge (6 Sonnet subagents, never used in training or reward; 30 drafts × 4 versions, sample 0 only, labels shuffled per draft, key in `data/arms/blind/key.json`):**
+
+  | version            | human-like (1–10) | clear mistakes / text | mean rank | ranked first |
+  | ------------------ | ----------------- | --------------------- | --------- | ------------ |
+  | Opus "humanize it" | 6.57              | 0.30                  | 1.57      | 19           |
+  | s4r7m6 (SFT)       | 5.13              | 2.77                  | 2.37      | 9            |
+  | K-r10 (GRPO)       | 4.60              | 3.60                  | 2.80      | 1            |
+  | draft              | 4.03              | 0.57                  | 3.27      | 1            |
+
+  K-r10 above s4r7m6 on 11/30 drafts. The judges agree on the ends (Opus best, draft least human, students add mistakes) and disagree on GRPO vs SFT: the RL gain measured by Sol does not transfer to this judge. One sample per draft and one pass; firmer check (all 4 samples, reshuffled second pass) proposed.
+
+## 38. The student proofreading its own rewrites (2026-12-16)
+
+K-r10 given each of its 120 eval rewrites plus the draft, asked to fix only grammar/word mistakes and dropped facts (TEMP 0.3, `proof_prompt.txt`). It changed all 120 substantially. vs the unproofread rewrites (control, 100 scored after relay no-reasoning drops): gw 7.63 → 7.56, meaning 0.83 → 0.73, length 0.83 → 0.78, side human 5.70 → 6.17, Sol 4.94 → 5.93, usable 8/100 → 12/119. A second rewrite pass, not a repair: the 4B cannot hold "change only the errors". Not adopted.
+
+- **12-16, user reading the first blind group (zhihu/230280932):** the user found only the draft clearly bad, judged both students and Opus fine, could tell Opus (strong model) from the two small models, and read K-r10 as better than s4r7m6 (s4r7m6 shorter). Sonnet had ranked K-r10 last there. Sonnet and Opus are one model family; the Sonnet judge favours Opus-style writing, so its "RL below SFT" verdict is not independent evidence.
+
+## 39. Repair-training pilot result (2026-12-16)
+
+From K-r10 (merged, = reference), 62 repair pairs (findings §36). Preference: BETA 0.1, ALPHA 1.0, LR 5e-6, 2 epochs = 14 steps, final margin 0.18, pair accuracy 0.875. Imitation: LR 5e-5, 2 epochs.
+
+| from K-r10                     | usable | Sol  | side human | gw   | meaning | len  |
+| ------------------------------ | ------ | ---- | ---------- | ---- | ------- | ---- |
+| K-r10 untouched (control, §38) | 8/100  | 4.94 | 5.70       | 7.63 | 0.83    | 0.83 |
+| + preference on repairs        | 13/118 | 5.11 | 5.74       | 7.52 | 0.83    | 0.84 |
+| + imitation of repairs         | 14/120 | 5.78 | 5.78       | 7.54 | 0.79    | 0.82 |
+
+s4r7m6 same runs: 5/120, gw 8.0–8.1. Mistakes unchanged; usable within K's 15–20 band. The pilot barely moved the model (14 steps, margin 0.18): too little training to test the idea, not a negative result for it.
+
+- **12-16, user:** "Opus with 'humanize it' does no better when read to me." Opus's lead (§33, §37) holds under Sol and Sonnet only; in the user's reading it is not better than the students. Do not present Opus as better.
+
+## 40. Word-level penalty (#5) result (2026-12-16)
+
+Spans from round 9's Sol check reasons (no new calls), tokens in them adv − 1 (1.9 % of tokens), from K-r8 on round-9 rows. Same scoring run: span 15/120 usable, gw 7.80, meaning 0.84, side human 5.57, len 0.84; control K-r9 (same rows, no spans) 17/120, gw 7.92, meaning 0.83, human 5.39, len 0.86; s4r7m6 10/120, gw 8.30–8.31 in both. No gain on mistakes; not adopted.
+
+## 41. Line L, self-adjusting weights: result (2026-12-16)
+
+From K-r8, 4 rounds; EW/MW ×1.5 per round toward s4r7m6's gw 8.1 / meaning 0.86 (EW 3 → 4.5 → 6.75 → 10.1 → 12 cap; MW 10 → 15 → 22.5 → 33.8 → 40 cap). Same-run evals (L-r3, L-r4 scored via the Codex subscription; earlier rounds via the relay, so compare gaps, not raw values):
+
+| model | usable | SFT same run | gw L / SFT (gap)   | meaning L / SFT | side human L / SFT |
+| ----- | ------ | ------------ | ------------------ | --------------- | ------------------ |
+| K-r8  | 7/120  | 3            | 7.38 / 8.07 (0.69) | 0.81 / 0.84     | 5.64 / 5.22        |
+| L-r1  | 13/120 | 4            | 7.48 / 8.10 (0.62) | 0.81 / 0.84     | 5.71 / 5.24        |
+| L-r2  | 15/120 | 5            | 7.80 / 8.24 (0.44) | 0.86 / 0.86     | 4.93 / 4.78        |
+| L-r3  | 15/113 | 9            | 7.74 / 8.46 (0.72) | 0.88 / 0.87     | 5.18 / 4.89        |
+| L-r4  | 13/115 | 8            | 7.91 / 8.40 (0.49) | 0.87 / 0.88     | 5.58 / 5.35        |
+
+Pre-set rule (promising = gw keeps rising past L-r2, meaning ≈ 0.86, usable within K's 15–20): meaning reaches SFT's level; the gw gap does not keep closing (≈ 0.5, as K-r10); usable at L-r4 below K's range. Not promising; line K stays the main result. Third approach (after §35 rankings and §40 word-level penalty) to leave the mistake gap at ≈ 0.5.
+
+## 42. Out-of-genre test: news and fiction (2026-12-16)
+
+User: "Can you test it on other genres?" 5 THUCNews articles (星座, 彩票, 时尚, 房产, 游戏) + 5 modern-novel excerpts (寒夜, 骆驼祥子, 边城, 棋王, 半生缘; 「」→“”, 著→着), from Hugging Face. Tasks + drafts as data/tuples.jsonl (workbench TASK points + DRAFT, deepseek-flash; 20 calls). K-r10 and s4r7m6 × 4 samples (genre names 新闻 / 小说 added to the prompt via scripts/genre_gen.py). Scored via the Codex subscription (scripts/genre_score.py; data/genre/). 1,250 calls (estimate was ~360): the single-text prompt answered news texts without reasoning almost every time; 20 news items (all human, all drafts, some rewrites) left unscored.
+
+| genre   | version | usable | Sol single | side human | gw   | meaning | len  |
+| ------- | ------- | ------ | ---------- | ---------- | ---- | ------- | ---- |
+| fiction | human   | —      | 9.83 (3/5) |            |      |         |      |
+| fiction | draft   | —      | 4.00       |            |      |         |      |
+| fiction | K-r10   | 3/20   | 4.80       | 4.83       | 8.64 | 0.64    | 0.88 |
+| fiction | s4r7m6  | 1/20   | 4.55       | 6.08       | 8.87 | 0.85    | 0.90 |
+| news    | K-r10   | 0/16   | 3.94       | 5.36       | 8.48 | 0.99    | 0.75 |
+| news    | s4r7m6  | 0/8    | 3.75       | 4.53       | 8.61 | 1.00    | 0.82 |
+
+Fiction: K-r10 ahead on usable (3/20 vs 1/20) and single-text Sol (4.80 vs 4.55), behind side by side (4.83 vs 6.08); its lower meaning (0.64) is reorganisation, which the gist gate accepts (user 12-16: fair in fiction). News: K-r10 cuts to 0.75 × draft. Sol separates human from draft in fiction (9.8 vs 4.0) but its single-text prompt does not engage with news. 5 drafts per genre: direction only.
+
+- **12-16, user:** Sol's judge fails on news because news is a highly organised genre: its reference criteria (tidy structure, summary openings, even coverage) are news conventions, so "reads human" does not apply there (consistent with dropping news on 12-04). Read the news rows as a judge–genre mismatch, not a student result; the human news articles got no score, so the mismatch itself is not measured. Only the fiction rows count as an out-of-genre result.
+
+## 43. Blind single-text read, 20 test rewrites (2026-12-16, pending)
+
+10 K-r10 + 10 SFT rewrites from the final K-r10 eval, one per test draft (seed 1216; 14 Zhihu / 6 essay), shown alone, no draft, no label. Key with Sol scores: data/arms/read/key.json (Sol single ≥ 7: K-r10 5/10, SFT 2/9; usable K-r10 2/10, SFT 1/10). Peer-reader pack: data/arms/read/pack/盲读.html; results merged with scripts/read_pack.py merge. No reader results yet.
+- **Peer reader lhy (2026-12-17, 29 min, data/arms/read/results/lhy.json):** reads human K-r10 6/10, SFT 6/10 (Sol single ≥ 7: 5/10, 2/9; usable 2/10, 1/10). Agreement with Sol ≥ 7: 10/19; mean Sol of texts lhy passed 5.58 vs rejected 5.71. lhy's 8 "not human" notes are about fluency and logic (awkward connectives, odd causal links, an abrupt sentence, a long run-on, an off-track opening), not AI style.
