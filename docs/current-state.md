@@ -15,16 +15,17 @@ Make the Qwen3-4B direct writer usable through RL. It rewrites a DeepSeek draft 
 ## Pipeline
 
 - **Data:** `data/tuples.jsonl`, 3,317 human text → task → DeepSeek draft tuples, normalised (no markdown, no line breaks). Essays and Zhihu only. Eval: the 30 drafts in `eval30.json` (from the eval40 set).
-- **Student prompt:** `PROMPT` in `scripts/sft_train.py`, the same in training and generation (`writer_gen.py`), thinking off.
+- **Code (refactor 12-18):** the `humanize/` package (judge, train, writer, rl, eval, repair, datasets) plus the box shell jobs in `scripts/` (`lib.sh`, `rl/loop_*.sh`, `score_eval30.sh`); old experiment scripts are in `archive/`. Old → new names: [code-map.md](code-map.md).
+- **Student prompt:** `PROMPT` in `humanize/prompts.py`, the same in training and generation (`humanize/writer/gen.py`), thinking off.
 - **SFT student:** s4r7m6, 936 Gemini targets, LoRA r32, LR 1e-4, 3 epochs, MASKCOPY 6.
 - **Clean SFT data:** `data/sft_gemini/clean1`, 569 targets (reasoned Sol mean of 2 ≥ 7, gist kept, ≥ 0.85 × draft).
-- **RL:** GRPO with side-by-side Sol scores (`scripts/rl_list.py`). Teacher-guided line H was the last one; it stopped on meaning loss.
+- **RL:** GRPO with side-by-side Sol scores (`humanize/rl/listwise.py`). Teacher-guided line H was the last one; it stopped on meaning loss.
 
 ## Judge
 
-- **Sol** = gpt-6.2-sol through the Codex subscription on the Mac (user, 12-16: the API relay kept failing), medium effort. Answers without reasoning are rejected and retried (`scripts/sol_call.py`).
-- **Single-text prompt:** v1 (`scripts/codex_absolute.py`; AUC 0.96 human vs draft). v5 was tested and rejected.
-- **Side-by-side check:** rotated passes for human-likeness, meaning and grammar/word (`scripts/sol_list.py`); a model comparison uses 8 + 8 passes.
+- **Sol** = gpt-6.2-sol through the Codex subscription on the Mac (user, 12-16: the API relay kept failing), medium effort. Answers without reasoning are rejected and retried (`humanize/judge/call.py`).
+- **Single-text prompt:** v1 (`humanize/judge/single.py`; AUC 0.96 human vs draft). v5 was tested and rejected.
+- **Side-by-side check:** rotated passes for human-likeness, meaning and grammar/word (`humanize/judge/side.py`); a model comparison uses 8 + 8 passes.
 - Sol detects human vs AI text well. It is not the user's taste: it scores the shape of the whole text, and the user cleared 41 of the 44 sentences it complained about.
 
 ## Where it stands
