@@ -1,0 +1,160 @@
+\begin{thebibliography}{25}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Akyurek et~al.(2023)Akyurek, Akyurek, Kalyan, Clark, Wijaya, and Tandon]{akyurek-etal-2023-rl4f}
+Afra~Feyza Akyurek, Ekin Akyurek, Ashwin Kalyan, Peter Clark, Derry~Tanti Wijaya, and Niket Tandon.
+\newblock {RL4F}: Generating natural language feedback with reinforcement learning for repairing model outputs.
+\newblock In \emph{Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)}, pages 7716--7733. Association for Computational Linguistics, 2023.
+\newblock \doi{10.18653/v1/2023.acl-long.427}.
+\newblock URL \url{https://aclanthology.org/2023.acl-long.427/}.
+
+\bibitem[Ardoin et~al.(2026)Ardoin, Sch{\"a}fer, and Wunder]{ardoin2026selfrecognition}
+Thibaud Ardoin, Jonas Sch{\"a}fer, and Gerhard Wunder.
+\newblock {LLM} self-recognition: Steering and retrieving activation signatures.
+\newblock arXiv:2606.06315, 2026.
+\newblock URL \url{https://arxiv.org/abs/2606.06315}.
+
+\bibitem[Chakrabarty et~al.(2025{\natexlab{a}})Chakrabarty, Laban, and Wu]{chakrabarty2025lamp}
+Tuhin Chakrabarty, Philippe Laban, and Chien-Sheng Wu.
+\newblock Can {AI} writing be salvaged? mitigating idiosyncrasies and improving human--{AI} alignment in the writing process through edits.
+\newblock arXiv:2409.14509v5, 2025{\natexlab{a}}.
+\newblock URL \url{https://arxiv.org/abs/2409.14509v5}.
+
+\bibitem[Chakrabarty et~al.(2025{\natexlab{b}})Chakrabarty, Laban, and Wu]{chakrabarty2025polish}
+Tuhin Chakrabarty, Philippe Laban, and Chien-Sheng Wu.
+\newblock {AI}-slop to {AI}-polish? aligning language models through edit-based writing rewards and test-time computation.
+\newblock arXiv:2504.07532v3, 2025{\natexlab{b}}.
+\newblock URL \url{https://arxiv.org/abs/2504.07532v3}.
+
+\bibitem[Dugan et~al.(2026)Dugan, McDougall, Denton, Pham, Kaeser-Chen, and Callison-Burch]{dugan2026auditable}
+Liam Dugan, Callum McDougall, Matthew Denton, Philip Pham, Christine Kaeser-Chen, and Chris Callison-Burch.
+\newblock Building auditable {AI} text detectors with sparse autoencoders.
+\newblock arXiv:2610.30006, 2026.
+\newblock URL \url{https://arxiv.org/abs/2610.30006}.
+
+\bibitem[Gao et~al.(2022)Gao, Schulman, and Hilton]{gao2022overoptimization}
+Leo Gao, John Schulman, and Jacob Hilton.
+\newblock Scaling laws for reward model overoptimization.
+\newblock arXiv:2210.10760, 2022.
+\newblock URL \url{https://arxiv.org/abs/2210.10760}.
+
+\bibitem[Geirhos et~al.(2020)Geirhos, Jacobsen, Michaelis, Zemel, Brendel, Bethge, et~al.]{geirhos2020shortcut}
+Robert Geirhos, J{\"o}rn-Henrik Jacobsen, Claudio Michaelis, Richard Zemel, Wieland Brendel, Matthias Bethge, et~al.
+\newblock Shortcut learning in deep neural networks.
+\newblock arXiv:2004.07780, 2020.
+\newblock URL \url{https://arxiv.org/abs/2004.07780}.
+
+\bibitem[{HiggsQi}(2026)]{higgsqi-essay-humanizer}
+{HiggsQi}.
+\newblock essay-humanizer.
+\newblock \url{https://github.com/HiggsQi/essay-humanizer}, 2026.
+
+\bibitem[Hu et~al.(2021)Hu, Shen, Wallis, Allen-Zhu, Li, Wang, et~al.]{hu2021lora}
+Edward~J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, et~al.
+\newblock {LoRA}: Low-rank adaptation of large language models.
+\newblock arXiv:2106.09685, 2021.
+\newblock URL \url{https://arxiv.org/abs/2106.09685}.
+
+\bibitem[Liu et~al.(2024)Liu, Zhang, Zhu, Sun, Zhang, Huang, et~al.]{liu2024proofread}
+Renjie Liu, Yanxiang Zhang, Yun Zhu, Haicheng Sun, Yuanbo Zhang, Michael~Xuelin Huang, et~al.
+\newblock Proofread: Fixes all errors with one tap.
+\newblock arXiv:2406.04523, 2024.
+\newblock URL \url{https://arxiv.org/abs/2406.04523}.
+
+\bibitem[Liu and May(2025)]{liu-may-2025-style}
+Shuai Liu and Jonathan May.
+\newblock Style transfer with multi-iteration preference optimization.
+\newblock In \emph{Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume 1: Long Papers)}, pages 2663--2681. Association for Computational Linguistics, 2025.
+\newblock \doi{10.18653/v1/2025.naacl-long.135}.
+\newblock URL \url{https://aclanthology.org/2025.naacl-long.135/}.
+
+\bibitem[Nicks et~al.(2024)Nicks, Mitchell, Rafailov, Sharma, Manning, Finn, and Ermon]{nicks2024detectors}
+Charlotte Nicks, Eric Mitchell, Rafael Rafailov, Archit Sharma, Christopher Manning, Chelsea Finn, and Stefano Ermon.
+\newblock Language model detectors are easily optimized against.
+\newblock In \emph{The Twelfth International Conference on Learning Representations (ICLR)}, 2024.
+\newblock URL \url{https://proceedings.iclr.cc/paper_files/paper/2024/hash/1f9f07df0992ce21698d800eaa891bd8-Abstract-Conference.html}.
+
+\bibitem[{op7418}(2026)]{humanizerzh}
+{op7418}.
+\newblock {Humanizer-zh}.
+\newblock \url{https://github.com/op7418/Humanizer-zh}, 2026.
+\newblock Accessed: October 18, 2026.
+
+\bibitem[Ouyang et~al.(2022)Ouyang, Wu, Jiang, Almeida, Wainwright, Mishkin, et~al.]{ouyang2022instructgpt}
+Long Ouyang, Jeff Wu, Xu~Jiang, Diogo Almeida, Carroll~L. Wainwright, Pamela Mishkin, et~al.
+\newblock Training language models to follow instructions with human feedback.
+\newblock arXiv:2203.02155, 2022.
+\newblock URL \url{https://arxiv.org/abs/2203.02155}.
+
+\bibitem[Rafailov et~al.(2023)Rafailov, Sharma, Mitchell, Ermon, Manning, and Finn]{rafailov2023dpo}
+Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher~D. Manning, and Chelsea Finn.
+\newblock Direct preference optimization: Your language model is secretly a reward model.
+\newblock arXiv:2305.18290, 2023.
+\newblock URL \url{https://arxiv.org/abs/2305.18290}.
+
+\bibitem[Rallapalli et~al.(2026)Rallapalli, Gallagher, Yurko, Brooks, Loughin, Sezgin, et~al.]{rallapalli2026stylistic}
+Swati Rallapalli, Shannon Gallagher, Ronald Yurko, Tyler Brooks, Chuck Loughin, Michele Sezgin, et~al.
+\newblock Interpretable stylistic variation in human and {LLM} writing across genres, models, and decoding strategies.
+\newblock arXiv:2604.14111, 2026.
+\newblock URL \url{https://arxiv.org/abs/2604.14111}.
+
+\bibitem[Reinhart et~al.(2025)Reinhart, Markey, Laudenbach, Pantusen, Yurko, Weinberg, et~al.]{reinhart2025llmswrite}
+Alex Reinhart, Ben Markey, Michael Laudenbach, Kachatad Pantusen, Ronald Yurko, Gordon Weinberg, et~al.
+\newblock Do {LLMs} write like humans? variation in grammatical and rhetorical styles.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 122\penalty0 (8):\penalty0 e2422455122, 2025.
+\newblock \doi{10.1073/pnas.2422455122}.
+
+\bibitem[Rivera~Soto et~al.(2025)Rivera~Soto, Chen, and Andrews]{riverasoto2025fingerprints}
+Rafael Rivera~Soto, Barry Chen, and Nicholas Andrews.
+\newblock Attacks on machine-text detectors retain stylistic fingerprints.
+\newblock arXiv:2505.14608, 2025.
+\newblock URL \url{https://arxiv.org/abs/2505.14608}.
+
+\bibitem[Shao et~al.(2024)Shao, Wang, Zhu, Xu, Song, Bi, et~al.]{shao2024deepseekmath}
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, et~al.
+\newblock {DeepSeekMath}: Pushing the limits of mathematical reasoning in open language models.
+\newblock arXiv:2402.03300, 2024.
+\newblock URL \url{https://arxiv.org/abs/2402.03300}.
+
+\bibitem[Skalse et~al.(2022)Skalse, Howe, Krasheninnikov, and Krueger]{skalse2022rewardhacking}
+Joar Skalse, Nikolaus H.~R. Howe, Dmitrii Krasheninnikov, and David Krueger.
+\newblock Defining and characterizing reward hacking.
+\newblock arXiv:2209.13085, 2022.
+\newblock URL \url{https://arxiv.org/abs/2209.13085}.
+
+\bibitem[Wang et~al.(2026)Wang, Xing, Mansurov, Puccetti, Xie, Ta, et~al.]{wang-etal-2026-human}
+Yuxia Wang, Rui Xing, Jonibek Mansurov, Giovanni Puccetti, Zhuohan Xie, Minh~Ngoc Ta, et~al.
+\newblock Is human-like text liked by humans? multilingual human detection and preference against {AI}.
+\newblock In \emph{Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)}, pages 14043--14076. Association for Computational Linguistics, 2026.
+\newblock \doi{10.18653/v1/2026.acl-long.639}.
+\newblock URL \url{https://aclanthology.org/2026.acl-long.639/}.
+
+\bibitem[Yang et~al.(2025)Yang, Li, Yang, Zhang, Hui, Zheng, et~al.]{yang2025qwen3}
+An~Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo~Zheng, et~al.
+\newblock {Qwen3} technical report.
+\newblock arXiv:2505.09388, 2025.
+\newblock URL \url{https://arxiv.org/abs/2505.09388}.
+
+\bibitem[Yuan et~al.(2026)Yuan, Lin, Li, Hong, Gu, Feng, et~al.]{yuan2026turinggap}
+Suqin Yuan, Runqi Lin, Muyang Li, Guanzhe Hong, Jindong Gu, Lei Feng, et~al.
+\newblock Are human-aligned models models of humans? {A} {Turing}-test gap in preference alignment.
+\newblock arXiv:2609.23640, 2026.
+\newblock URL \url{https://arxiv.org/abs/2609.23640}.
+
+\bibitem[Zhang et~al.(2024)Zhang, Xiong, Chen, Zhou, Huang, and Zhang]{zhang2024listsemojis}
+Xuanchang Zhang, Wei Xiong, Lichang Chen, Tianyi Zhou, Heng Huang, and Tong Zhang.
+\newblock From lists to emojis: How format bias affects model alignment.
+\newblock arXiv:2409.11704, 2024.
+\newblock URL \url{https://arxiv.org/abs/2409.11704}.
+
+\bibitem[Zhu et~al.(2023)Zhu, Wang, Yang, Nie, Wang, Yue, and Yang]{zhu-etal-2023-ren}
+Junhui Zhu, Mengyan Wang, Erhong Yang, Jingran Nie, Yujie Wang, Yan Yue, and Liner Yang.
+\newblock 人工智能生成语言与人类语言对比研究——以{ChatGPT}为例 ({A} comparative study of language between artificial intelligence and human: A case study of {ChatGPT}).
+\newblock In \emph{Proceedings of the 22nd Chinese National Conference on Computational Linguistics}, pages 523--534, 2023.
+\newblock URL \url{https://aclanthology.org/2023.ccl-1.46/}.
+
+\end{thebibliography}

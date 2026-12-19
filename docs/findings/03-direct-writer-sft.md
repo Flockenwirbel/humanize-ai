@@ -86,7 +86,7 @@ Goodhart's law: when a measure becomes a target, it stops being a good measure. 
 
 - **The measure.** A linear probe on Qwen3-4B states separates human from DeepSeek text almost perfectly (99.5–100% on same-content pairs, every layer 6–36). As a _measure_ of provenance it is excellent.
 - **The target.** Used as the writer's reward (RFT / SFT v2), it was satisfied by the cheapest features it reads, not by what a reader calls style:
-  - content loss: v2 kept 32–42% of main points and scored +5.3 / +25.3 over the draft, above real human originals (§19–20);
+  - content loss: v2 (SFT on draft → original pairs, scored by the probe, not trained on it) kept 32–42% of main points and scored +5.3 / +25.3 over the draft, below the human originals; decoded with repetition penalty 1.20 it scored above them while keeping 8–16% (§19–20);
   - irregularity: 5 typos per ~1,000 chars move a text 12–13% of the human/DeepSeek gap, a sentence shuffle 30–45% (§22);
   - corpus imitation: writers trained on human targets copy the old corpus's surface; every detector, with or without Qwen (n-gram too), reads that as human, by 0.6–5.7 pair margins (detector-plan step 0).
     The habits the user actually sees are a few percent of the signal (§22).

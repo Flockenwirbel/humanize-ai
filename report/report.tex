@@ -1,0 +1,384 @@
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2023}
+
+% Chinese text under both XeLaTeX (VS Code build) and LuaLaTeX (realtime-tex preview)
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{xeCJK}
+  \setCJKmainfont{Songti SC}
+  \setCJKmonofont{Songti SC}
+  \setmainfont{Times New Roman}  % fontspec would otherwise replace the style's Times with Latin Modern
+\else\ifLuaTeX
+  \PassOptionsToPackage{draft}{hyperref}  % LuaTeX aborts when a link (e.g. a citation) breaks across pages; preview without links
+  \usepackage{fontspec}
+  \directlua{luaotfload.add_fallback("cjk", {"Songti SC:mode=harf;"})}
+  \setmainfont{Times New Roman}[RawFeature={fallback=cjk}]
+\fi\fi
+\usepackage{hyperref}
+\usepackage{url}
+\def\UrlBreaks{\do\/\do-\do\_\do\.\do\a\do\b\do\c\do\d\do\e\do\f\do\0\do\1\do\2\do\3\do\4\do\5\do\6\do\7\do\8\do\9}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{tikz}
+
+\definecolor{seriesK}{HTML}{257DE0}
+\definecolor{seriesS}{HTML}{F47230}
+\definecolor{gridc}{HTML}{E4E4E4}
+\definecolor{inkc}{HTML}{5C5C5C}
+
+\makeatletter
+\renewcommand{\@noticestring}{%
+  {\scriptsize Code: \href{https://github.com/Flockenwirbel/humanize-ai}{\texttt{github.com/Flockenwirbel/humanize-ai}} \enspace\textbullet\enspace Model: \href{https://huggingface.co/Flockenwirbel/humanize-qwen3-4b-k10}{\texttt{huggingface.co/Flockenwirbel/humanize-qwen3-4b-k10}}}%
+}
+\makeatother
+
+\title{Learning Chinese Text Revision Policies via Reinforcement Learning}
+
+\author{%
+  Jiahao Liu, Yujie Sun, Jiale Lin \\
+  Department of Computer Science and Technology\\
+  Tsinghua University\\
+  Beijing 100084, China \\
+  \texttt{\{liu-jh24,syj24,ljl24\}@mails.tsinghua.edu.cn}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Large language models produce fluent Chinese passages whose word choices, sentence patterns, and paragraph organisation still feel unnatural to native readers, yet these judgements are hard to state as explicit editing rules. Prompting barely alters these structural habits, while reinforcement learning against detectors or unguarded judges is easily exploited by degrading the text or copying the input draft. We train a 4B Chinese rewriter on generated literary essays and argumentative answers, starting from an unanchored SFT warm-up and applying group-relative policy optimisation against a rotated side-by-side LLM judge. The reward jointly scores human-likeness, grammar/word accuracy, and preserved meaning while penalising length loss and 4-gram draft overlap. On 30 held-out drafts, policy optimisation beats our strongest SFT baseline under this judge in all 10 rounds ($15.1\,\%$ versus $5.8\,\%$ final usable rewrites; 95\,\% bootstrap $+0.9$ to $+17.8$ points), while rule and taste-document prompting stay near zero. Controlled comparisons across replaced rewards and matched copy shares show that RL improves stylistic revision once within-group rankings are reliable and shortcuts are discouraged, though a $0.5$-point grammar/word cost from our 4B writer generating more fresh prose offsets the style gain in small blind external checks.
+\end{abstract}
+
+\section{Introduction}
+In Chinese text generation, large language models produce passages that are grammatically fluent and easy to follow, yet their word choices, sentence patterns, and paragraph organisation often feel unnatural to native readers. These judgements reflect linguistic intuitions built through prolonged exposure and are difficult to state as explicit editing rules. Readers can still compare candidate rewrites of a draft and tell which reads more like a person's writing, even when they cannot state a rule for fixing it.
+
+Existing revision methods struggle to turn these intuitions into a reliable rewriting policy. Prompt-based humanizers and written style guides only cover patterns that authors can name explicitly; deeper structural templates either survive or give way to new uniform habits. Supervised fine-tuning (SFT) and best-of-$N$ selection imitate fixed demonstrations without updating the policy from judgements of its own outputs. At the same time, optimising a rewriter directly with reinforcement learning (RL) against a learned detector or LLM judge of ``reads human'' invites reward hacking, from exploiting surface artifacts to trivially copying the clean input draft.
+
+We train a Qwen3-4B rewriter to turn DeepSeek Chinese drafts (literary essays and argumentative Zhihu answers) into human-reading prose while keeping their meaning. Whereas our initial proposal trained a small feedback model to write critiques for a fixed DeepSeek reviser, empirical tests showed that prompting DeepSeek closed almost none of the human--AI style gap (Appendix Table~\ref{tab:failures-pre}), so we replaced the feedback architecture with a directly trained writer. Starting from an unanchored SFT warm-up on verified teacher rewrites, we optimise the policy with group-relative policy optimisation (GRPO) against a rotated side-by-side LLM-judge reward that jointly scores human-likeness, grammar/word mistakes, and meaning kept while penalising draft copy share.
+
+On a held-out 30-draft test set, GRPO passes the judge's usable bar more often than our strongest SFT baseline in all 10 rounds, reaching $15.1\,\%$ versus $5.8\,\%$ final usable rewrites (95\,\% bootstrap $+0.9$ to $+17.8$ points) while rule and taste-document prompts stay near zero. Because the usable bar does not threshold grammar/word score, the policy also makes ${\sim}0.5$ points more surface mistakes, mostly because it writes fresh prose instead of copying the draft. We make three contributions:
+\begin{itemize}\setlength\itemsep{0pt}
+  \item A GRPO pipeline for Chinese text rewriting with a rotated side-by-side LLM-judge reward ($0.96$--$0.98$ within-draft ranking agreement), beating SFT in all 10 rounds ($15.1\,\%$ versus $5.8\,\%$ final usable rate).
+  \item A reward-design analysis showing that a classifier and an activation probe reward layout, content loss, and surface noise, that naive quality guards pay the policy to copy the draft, and how blocking or penalising each shortcut produced a working reward.
+  \item A matched-copy and weight-sensitivity analysis showing that the remaining ${\sim}0.5$-point grammar/word mistake gap mainly reflects the student's fresh-text error rate rather than reward weights.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Related Work}
+Instruction-tuned language models differ from human writers in measurable lexical, syntactic, and discourse patterns across languages and genres \citep{zhu-etal-2023-ren,reinhart2025llmswrite,rallapalli2026stylistic}. Prompt-based editing skills such as Humanizer-zh specify surface patterns to revise while preserving content and voice \citep{humanizerzh}. For English creative writing, \citet{chakrabarty2025lamp} collect expert edits of LLM outputs, and \citet{chakrabarty2025polish} train edit-based reward models to guide supervised editors and best-of-$N$ selection without an RL update. Closer to our setting, open-weight projects such as \texttt{essay-humanizer} fine-tune Qwen adapters directly on Chinese essay rewrites \citep{higgsqi-essay-humanizer}, without RL updates from comparative judgements.
+
+Policy optimisation from comparative judgements is a standard approach when generation quality is easier to evaluate than to specify \citep{ouyang2022instructgpt,rafailov2023dpo,shao2024deepseekmath}. For text revision, RL4F trains a small critique model with PPO to guide a fixed generator using task metrics as rewards \citep{akyurek-etal-2023-rl4f}, which inspired our initial proposal before fixed-generator prompting failed to move DeepSeek off its style. Prior work on preference-tuned writing consistently observes multi-objective trade-offs: style transfer raises meaning similarity while lowering fluency \citep{liu-may-2025-style}, RL proofreading cuts grammar errors at the cost of meaning drift \citep{liu2024proofread}, and small format biases in reward data are amplified by policy updates \citep{zhang2024listsemojis}. Rather than collapsing quality into a single win rate, we track human-likeness, meaning kept, grammar/word mistakes, and copy share separately across training rounds.
+
+Although human and machine texts are linearly separable in activations and surface statistics, detectors and uncalibrated judges make fragile rewards \citep{ardoin2026selfrecognition,dugan2026auditable}. Detector features often rely on formatting or domain shortcuts \citep{geirhos2020shortcut,dugan2026auditable}, authorship detection does not coincide with reader preference \citep{wang-etal-2026-human,yuan2026turinggap}, and optimising against a detector degrades its AUROC while leaving stylistic fingerprints intact \citep{nicks2024detectors,riverasoto2025fingerprints}. These failures are instances of reward over-optimisation and reward hacking \citep{gao2022overoptimization,skalse2022rewardhacking}. Testing a classifier, an activation probe, and an LLM judge on the same revision task lets us trace which shortcuts break RL and what makes the judge viable as a reward.
+
+% ---------------------------------------------------------------------------
+\section{Setup}
+
+\subsection{Task and data}
+We study Chinese text rewriting in two genres, newspaper literary essays (\emph{People's Daily} supplements) and Zhihu answers, both predating 2020. From 3,317 human source texts (321 essays and 2,996 Zhihu answers, 749--1,987 characters), an LLM extracted unordered factual and argumentative points without source phrasing or paragraph structure, and DeepSeek wrote an initial draft from those points alone. The rewriter sees only this draft, never the human text. All texts are normalised to plain prose without Markdown or line breaks so layout cannot serve as a shortcut. Splits are disjoint by source, with a held-out test set of 30 drafts (10 essays and 20 Zhihu answers, 4 rewrites sampled per draft at $T = 0.7$).
+
+\subsection{Judge}
+\label{sec:judge}
+Our \textbf{judge} (``Sol'') is \texttt{gpt-6.2-sol} at medium reasoning effort; in line~K and every comparison in Section~\ref{sec:results}, responses without reasoning are rejected and retried. Sol provides both a single-text score (1--10) and a side-by-side check that scores all candidate rewrites of one draft together on human-likeness, grammar/word mistakes, and meaning kept. Against ground-truth authorship, the single-text score separates held-out human originals from DeepSeek drafts at AUC $0.96$ (and neatly structured human texts at AUC $1.00$), while side-by-side checks rank human originals above drafts in $10/10$ anchor groups ($9.02$ versus $2.18$). Injecting three character errors into 30 rewrites leaves human-likeness unchanged ($5.80 \to 5.80$) but lowers the grammar/word score in all 30 pairs ($7.70 \to 6.05$): Sol scores macro-structure rather than surface roughness.
+
+Scoring candidates in separate calls or in a single fixed order is noisy, whereas rotating candidate order across passes so each rewrite takes every position raises within-draft ranking agreement to $0.96$--$0.98$ (Table~\ref{tab:reliability}). To ensure paired comparisons under identical judge conditions, every evaluation scores the frozen SFT baseline alongside the current policy in the same run.
+
+\begin{table}[t]
+  \caption{Judge reliability (within-draft ranking agreement across two runs on 10 drafts $\times$ 6 samples).}
+  \label{tab:reliability}
+  \centering
+  \small
+  \begin{tabular}{lccc}
+    \toprule
+    check & one call per sample & side by side, 1 pass & side by side, 6-pass rotation \\
+    \midrule
+    human-likeness        & 0.26 & 0.53 & 0.96 \\
+    meaning kept          & 0.54 & 0.89 & 0.97 \\
+    mistakes$^{a}$        & 0.57 & 0.87 & 0.98 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2pt}
+  {\footnotesize $^{a}$ Single-sample calls count errors (shifting from $4.05$ to $6.70$ across runs on identical texts). Side-by-side calls use clean-reading, and its training successor (the grammar/word score) agrees at $0.97$ across runs.}
+\end{table}
+
+\subsection{Terms and success criterion}
+\begin{itemize}\setlength\itemsep{0pt}
+  \item \textbf{Draft}: DeepSeek text from extracted points. \textbf{Rewrite}: a writer's output for a draft.
+  \item \textbf{Single-text score} (``Sol''): Sol's 1--10 human-likeness rating, averaged over two passes.
+  \item \textbf{Side-by-side check}: all rewrites of a draft scored together in rotated orders on \textbf{human-likeness} $h$ (1--10, ``human''), \textbf{grammar/word score} $g$ (10 = error-free, ``gw''), and \textbf{meaning kept} $m$ (pass share confirming the message is conveyed, ``meaning'').
+  \item \textbf{Length ratio} $\ell$ (``len''): rewrite-to-draft character ratio. \textbf{Copy share} $c$: share of the rewrite's distinct character 4-grams present in the draft.
+\end{itemize}
+A rewrite is \textbf{usable} if (i) its single-text score is $\geq 7$, (ii) $m \geq 0.5$, and (iii) $\ell \geq 0.85$; $g$ is tracked separately rather than thresholded, as human originals average $g = 6.97$ (versus $9.68$ on AI drafts).
+
+% ---------------------------------------------------------------------------
+\section{Method}
+
+\subsection{SFT warm-up}
+Our rewriter is Qwen3-4B \citep{yang2025qwen3} with rank-32 LoRA adapters \citep{hu2021lora} on all linear layers and thinking disabled. In training and evaluation, a fixed prompt instructs it to preserve the draft's facts, viewpoints, and sequence at comparable length. To discourage verbatim copying during SFT, we mask cross-entropy loss on target tokens completing a 6-token $n$-gram from the draft.
+
+We compare GRPO against a conservative SFT baseline (\texttt{s4r7m6}), while initialising RL from a less anchored checkpoint (\texttt{C2}). The baseline \texttt{s4r7m6} is trained for 3 epochs (LR $10^{-4}$) on 936 Gemini teacher rewrites; it stays closer to the draft ($c = 0.42$ on the test set) and is our strongest standalone SFT model. By contrast, \texttt{C2} is trained to epoch 4 of a 6-epoch cosine schedule (LR $3\times 10^{-4}$) on 547 teacher pairs verified to pass the usable criteria. This stronger update breaks draft anchoring ($c = 0.32$ on the test set) so GRPO begins from full rewriting rather than light editing, though \texttt{C2} alone lowers meaning and grammar/word scores relative to \texttt{s4r7m6} (Appendix Table~\ref{tab:failures-rl}).
+
+\subsection{GRPO}
+Merging \texttt{C2} into the base weights as $\pi_{\mathrm{ref}}$, we trained a fresh rank-16 LoRA adapter $\pi_\theta$ for 10 rounds (\texttt{line K}) with GRPO \citep{shao2024deepseekmath} on RTX 4090 GPUs. Each round drew $N = 300$ drafts $x_i$ (75 essays and 225 Zhihu answers) disjoint from the test set and \texttt{C2}'s training and validation sources, and sampled $G = 6$ rewrites $\{y_{i,k}\}_{k=1}^{G} \sim \pi_{\theta_{\mathrm{old}}}(\cdot \mid x_i)$ at $T = 0.8$. Samples that hit the token limit, fell outside $\ell \in [0.6, 1.2]$, had $\geq 2$ duplicate sentences, or reached $0.85$ character-sequence similarity to the draft were gated out before judge calls. Gated-in rewrites of each draft were scored side by side and received the reward
+\begin{equation}
+  r(x_i, y_{i,k}) = 2h - 3\,(10 - g) - 10\,(1 - m) - 10\,\max(0,\, 0.85 - \ell) - 10\,c ,
+  \label{eq:reward}
+\end{equation}
+while gated-out samples received $1$ point below their draft's lowest scored rewrite (Section~\ref{sec:rl-reward}).
+
+Rewards were centred per draft and scaled by the round's pooled within-draft standard deviation $\sigma_{\mathrm{pool}}$ to avoid amplifying noise on flat groups
+\begin{equation}
+  \hat{A}_{i,k} = \frac{r(x_i, y_{i,k}) - \bar{r}_i}{\sigma_{\mathrm{pool}}}, \qquad \bar{r}_i = \frac{1}{G}\sum_{j=1}^{G} r(x_i, y_{i,j}) .
+  \label{eq:adv}
+\end{equation}
+With token ratio $\rho_{i,k,t}(\theta) = \pi_\theta(y_{i,k,t} \mid x_i, y_{i,k,<t}) / \pi_{\theta_{\mathrm{old}}}(y_{i,k,t} \mid x_i, y_{i,k,<t})$ and $k_3$ KL divergence $D_{i,k,t}^{\mathrm{KL}}(\theta) = \frac{\pi_{\mathrm{ref}}}{\pi_\theta} - \log\frac{\pi_{\mathrm{ref}}}{\pi_\theta} - 1$ toward $\pi_{\mathrm{ref}}$, each round ran one epoch minimising
+\begin{equation}
+  \mathcal{L}_{i,k}(\theta) = \frac{1}{Z}\sum_{t=1}^{|y_{i,k}|}\Bigl(-\min\bigl(\rho_{i,k,t}(\theta)\hat{A}_{i,k},\, \mathrm{clip}(\rho_{i,k,t}(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_{i,k}\bigr) + \beta\, D_{i,k,t}^{\mathrm{KL}}(\theta)\Bigr) ,
+  \label{eq:grpo}
+\end{equation}
+with $\epsilon = 0.2$, $\beta = 0.04$, fixed $Z = 1{,}000$ tokens (avoiding length bias), AdamW (LR $10^{-5}$, cosine decay, batch size 24), and gradient clip $1.0$. Pre-registered collapse stop rules ($m < 0.60$, $g < 6.0$, Sol $< 4.5$, or $c$ exceeding \texttt{s4r7m6} by $> 3$ points at the 95\,\% lower bound) never fired.
+
+% ---------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\subsection{GRPO passes the judge more often than SFT}
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[x=1.05cm,y=0.115cm,font=\footnotesize]
+    % grid and axes
+    \foreach \y in {0,5,10,15,20} {
+      \draw[gridc,line width=0.4pt] (0.6,\y) -- (10.4,\y);
+      \node[inkc,anchor=east] at (0.55,\y) {\y};
+    }
+    \foreach \x in {1,...,10} \node[inkc,anchor=north] at (\x,-0.6) {\x};
+    \node[inkc,anchor=north] at (5.5,-4.2) {GRPO round};
+    \node[inkc,rotate=90] at (-0.35,10) {usable rewrites (\%)};
+    % SFT s4r7m6, rescored in the same run (exact % over completed reasoned passes)
+    \draw[seriesS,line width=1.2pt,line join=round]
+      (1,9.17) -- (2,10.00) -- (3,10.83) -- (4,7.53) -- (5,6.32) -- (6,7.14) -- (7,6.32) -- (8,6.19) -- (9,8.33) -- (10,5.83);
+    \foreach \x/\y in {1/9.17,2/10.00,3/10.83,4/7.53,5/6.32,6/7.14,7/6.32,8/6.19,9/8.33,10/5.83}
+      \fill[seriesS,draw=white,line width=0.8pt] (\x-0.1,\y-0.75) rectangle (\x+0.1,\y+0.75);
+    % line K
+    \draw[seriesK,line width=1.2pt,line join=round]
+      (1,10.83) -- (2,14.17) -- (3,14.17) -- (4,15.00) -- (5,16.67) -- (6,15.13) -- (7,13.33) -- (8,15.83) -- (9,12.50) -- (10,15.13);
+    \foreach \x/\y in {1/10.83,2/14.17,3/14.17,4/15.00,5/16.67,6/15.13,7/13.33,8/15.83,9/12.50,10/15.13}
+      \fill[seriesK,draw=white,line width=0.8pt] (\x,\y) circle (2.6pt);
+    % direct labels
+    \node[anchor=west,text=black] at (10.45,15.13) {GRPO (line K)};
+    \node[anchor=west,text=black] at (10.45,5.83) {SFT (s4r7m6)};
+    % legend
+    \fill[seriesK] (1.0,23.6) circle (2.6pt); \node[anchor=west] at (1.15,23.6) {GRPO, line K};
+    \fill[seriesS] (3.6,22.85) rectangle (3.8,24.35); \node[anchor=west] at (3.85,23.6) {SFT s4r7m6, same run};
+  \end{tikzpicture}
+  \caption{Usable rewrite rate (\%) per GRPO round on the 30 test drafts ($30\times4$). SFT is rescored in every run. Line K leads in all 10 rounds, reaching $15.1\,\%$ vs $5.8\,\%$ in round 10 (95\,\% per-draft bootstrap $+0.9$ to $+17.8$ points; Appendix Table~\ref{tab:lineK}).}
+  \label{fig:lineK}
+\end{figure}
+
+Figure~\ref{fig:lineK} tracks the usable rewrite rate across the 10 GRPO rounds. From round 2 onward, \texttt{line K} produces 15 to 20 usable rewrites per evaluation, while frozen \texttt{s4r7m6} rescored in the same runs fluctuates between 6 and 13 as the judge's absolute threshold drifts across runs; for this reason, all comparisons are paired within each run. Rejecting zero-reasoning responses leaves $93$--$120$ completed SFT evaluations per run (Appendix Table~\ref{tab:lineK}), on which \texttt{line K} beats \texttt{s4r7m6} in all 10 rounds by $+1.7$ to $+10.4$ points (95\,\% per-draft bootstrap strictly positive in 5 rounds, non-negative in 6), reaching $15.1\,\%$ ($18/119$) versus $5.8\,\%$ ($6/103$) in \texttt{K-r10} ($+0.9$ to $+17.8$ points).
+
+Because usable does not threshold $g$, this style gain comes with more surface mistakes: side by side, \texttt{line K} scores higher on human-likeness than \texttt{s4r7m6} (up to $+0.75$ points in round 8) but lower on grammar/word accuracy (gap narrowing from $-1.1$ to ${\sim}{-0.5}$ points) and slightly lower on meaning.
+
+\subsection{Prompting barely rewrites}
+Explicit editing rules and style guides barely move rewrites off the draft (Appendix Table~\ref{tab:baselines}). Unrevised DeepSeek drafts score $0/30$ usable (Sol $3.38$). Applying \texttt{Humanizer-zh} to DeepSeek gives $1/29$ usable ($3.69$), and untrained Qwen3-4B gives $3/114$ ($3.66$, median copy share $0.96$). Supplying the inferred taste document makes all four tested models timid: DeepSeek, Opus, Gemini, and GPT stay at $1/29$ or $1/30$ usable each (Sol $3.59$ to $3.95$). With an unconstrained ``humanize it'' prompt (one sample per draft), Gemini ($2/30$) and GPT ($1/30$) still rarely pass. Only Opus reaches $8/30$ ($26.7\,\%$) usable under Sol (Sol $5.95$, gw $9.75$), at frontier API cost impractical for routine local revision.
+
+\subsection{Other genres}
+We trained on essays and argumentative Zhihu answers rather than fiction because writers in these genres naturally organise the same points differently without keeping a fixed narrative order. On 5 modern fiction drafts (Appendix Table~\ref{tab:genre}), Sol's single-text prompt still separates human originals ($9.83$) from DeepSeek drafts ($4.00$); \texttt{K-r10} passes the usable bar on $3/20$ rewrites versus $1/20$ for \texttt{s4r7m6}, but falls behind in side-by-side human-likeness ($4.83$ versus $6.08$) and meaning kept ($0.64$ versus $0.85$) as it reorganises narrative sequence more aggressively.
+
+On 5 news articles (Appendix Table~\ref{tab:genre}), Sol's single-text prompt repeatedly skipped reasoning: no human original or draft completed two-pass scoring, and scored rewrites averaged $3.94$ and $3.75$ ($0/16$ and $0/8$ usable; \texttt{K-r10} $\ell = 0.75$). We attribute this to news conventions (summary openings, tidy structure) colliding with our rubric's AI cues, and leave news outside our target task.
+
+\subsection{Checks beyond the training judge}
+Two small checks with external readers test whether Sol's ranking holds outside the training judge (Appendix Table~\ref{tab:transfer}). A blind Sonnet judge (one sample per test draft) ranks \texttt{K-r10} above \texttt{s4r7m6} on $11/30$ drafts and scores it lower on average ($4.60$ versus $5.13$ human-likeness; $3.60$ versus $2.77$ clear mistakes), though Sonnet belongs to Opus's model family and ranks Opus first on $19/30$ drafts.
+
+On 20 held-out single texts (10 per model), a blind peer reader rates both \texttt{K-r10} and \texttt{s4r7m6} human at $6/10$ (agreeing with Sol $\geq 7$ on $10/19$). Peer rejection notes point to awkward phrasing or logic slips rather than AI templates. Whereas Sol separates macro-style ($h$) from surface errors ($g$) and tracks human authorship on clean texts (Section~\ref{sec:judge}), a binary human reader rejects fluency slips outright, which cancels out \texttt{K-r10}'s less templated structure.
+
+% ---------------------------------------------------------------------------
+\section{Analysis: How the Reward Was Made to Work}
+Each term in Eq.~(\ref{eq:reward}) came from measuring how an earlier training signal was exploited rather than from blind tuning (Appendix Tables~\ref{tab:failures-pre} and~\ref{tab:failures-rl}).
+
+\subsection{Rewards replaced before RL}
+\label{sec:pre-rl}
+We first tested feedback-prompted DeepSeek revisions and cheap human-versus-AI detectors as rewards (Appendix Table~\ref{tab:failures-pre}). Prompting DeepSeek closed at most ${\sim}2$ points of a 23--30-point style gap, whereas its paraphrases of human texts stayed human-like: DeepSeek followed the style of its input rather than editing instructions. As candidate rewards, a fine-tuned Qwen3-4B classifier latched onto title and paragraph layout on raw text (scoring 5/5 human controls as AI) and saturated at $1.000$ validation accuracy after normalisation without checking meaning, while a linear activation probe ($99.5$--$100\,\%$ separation on content-matched pairs) failed as a selection or scoring signal: best-of-4 fine-tuning on its score reinforced copying, a writer fine-tuned with draft-to-original pairs raised the score while keeping only $32$--$42\,\%$ of main points (and, decoded with a repetition penalty of $1.2$, scored above real human texts while keeping $8$--$16\,\%$), and five typos per 1,000 characters or a sentence shuffle closed $12$--$13\,\%$ and $30$--$45\,\%$ of the human--AI gap. Both detectors tracked provenance and surface irregularity rather than quality, so a usable style reward needed explicit content and error checks.
+
+\subsection{Reward design during RL}
+\label{sec:rl-reward}
+Pairing the judge with naive quality guards initially paid the policy not to rewrite (Appendix Table~\ref{tab:failures-rl}, \texttt{D} and \texttt{F}). In \texttt{D}, meaning and mistake penalties lowered test Sol below SFT ($5.26$ versus $5.67$) and raised copy share from $42\,\%$ to $47\,\%$ ($+0.23$ within-draft advantage--copy correlation). Even after projecting out the linear copy slope (\texttt{F}), copy share drifted from $0.371$ to $0.420$ in two rounds because the clean draft trivially preserves its meaning and grammar; we therefore added $-10\,c$ and started RL from the less anchored \texttt{C2} checkpoint.
+
+With copying penalised, variants departing further from the draft traded away meaning or added real mistakes (\texttt{G}, \texttt{H}, and \texttt{C2}). An offline sweep over scored groups set Eq.~(\ref{eq:reward}) weights so within-draft advantage correlated positively with $h$, $g$, and $m$ together, and \texttt{H} added a clean Gemini rewrite ($g = 9.43$) to each GRPO group. Both \texttt{G} and \texttt{H} raised human-likeness ($+0.64$ and $+0.58$) while lowering meaning ($-7.3$ and $-10.3$ points) and $g$ ($-0.28$ and $-0.60$), and auditing five high-$h$, low-$g$ \texttt{K-r10} outputs found 19 real errors and zero false alarms. In \texttt{H}, draft copying fell from $37.0\,\%$ to $27.4\,\%$ while new wording shared with the teacher also fell ($7.0\,\%$ to $5.0\,\%$): updates toward 300 different teacher rewrites shared only the direction ``copy less,'' leaving the 4B writer to generate fresh prose at its own error rate ($23.3$ counted errors per 1,000 fresh tokens for the SFT writer versus $5.7$ for Gemini). On a Zhihu game review, \texttt{K-r10} replaces a templated punchline (``我让邓肯运球下快攻，结果很诚实——失误'') with natural recounting (``我第一局就试了一下让邓肯运球下快攻，结果直接失误了''), while misplacing an adverb later (``突然抢到篮板，接着落地一软'' for ``抢到篮板，落地后突然腿软'').
+
+A within-draft regression on the test set separates this fresh-text cost from mis-set weights. Because $g$ rises $+0.59$ points per $+10$ percentage points of draft copied, \texttt{K-r10} copying $5.4$ points less than \texttt{s4r7m6} ($0.362$ versus $0.417$) accounts for $-0.32$ of the raw $-0.49$ gap in $g$, leaving a copy-adjusted gap of $-0.17$ (95\,\% range $-0.42$ to $+0.07$, or $-0.10$ within $|\Delta c| \leq 4$ points) at higher human-likeness. Parameter-free rankings, word-span penalties, self-proofreading, and a 14-step repair pilot did not close the grammar/word gap (Appendix Table~\ref{tab:failures-rl}). Escalating error and meaning weights fourfold in \texttt{L} restored SFT-level meaning but collapsed the human-likeness signal in the advantage (correlation $+0.35 \to -0.04$), and the grammar/word gap stayed near $0.5$ ($7.91$ versus $8.40$ in the same run). Under fixed anti-copy rules, most of the ${\sim}0.5$-point grammar/word cost is the price of our 4B writer rewriting more of the draft.
+
+% ---------------------------------------------------------------------------
+\section{Limitations and Conclusion}
+Several limitations bound these results. Both training and our primary usable metric rely on a single LLM judge, while external checks remain small (one blind peer reader on 10 texts per model and one Opus-family judge; Appendix Table~\ref{tab:transfer}), so transfer to broader human preference is unresolved. Within GRPO, each draft's 6 rewrites are scored only relative to one another without fixed anchors; within-group ranking reliability holds at $0.92$--$0.96$ across all 10 rounds, but group-only scoring gives no gradient against population-wide drift. At lower copy share, the 4B writer also introduces roughly $0.5$ points more grammar/word errors than SFT, which cancels its structural gain under binary human reading. Finally, our main test set covers 30 DeepSeek drafts in two genres (plus 5 fiction and 5 news drafts). Scaling the writer beyond 4B parameters, pairing stylistic RL with minimal-edit grammatical repair, and testing multi-judge anchored rewards with larger human panels are natural next steps.
+
+On essays and argumentative Zhihu drafts, GRPO against a rotated side-by-side judge raises the usable rewrite rate of a Qwen3-4B writer to $15.1\,\%$ versus $5.8\,\%$ for SFT (ahead in all 10 rounds), whereas rule-based and taste-document prompts barely move off the draft. That gain in macro-structure trades off against surface accuracy once anti-copy penalties force the 4B model to write fresh prose. Getting RL to revise style at all depended less on policy-gradient tuning than on reward design: removing position noise through full candidate rotation and penalising the policy's cheapest shortcuts, from detector layout cues to copying the input draft.
+
+\clearpage
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+% ---------------------------------------------------------------------------
+\clearpage
+\appendix
+\section{Line K per round}
+
+\begin{table}[H]
+  \caption{Line K vs rescored SFT (\texttt{s4r7m6}) per round on the 30 test drafts ($\times 4$). Judge calibration shifts across runs, so compare policy and same-run SFT scores (\texttt{K/SFT}) within each row.}
+  \label{tab:lineK}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrrrr}
+    \toprule
+          &          &                  &            & \multicolumn{4}{c}{mean score (\texttt{K/SFT}, same run)} & \\
+    \cmidrule(lr){5-8}
+    round & K usable & SFT usable$^{b}$ & $\Delta$ (pp) & Sol & human & gw & meaning & K len \\
+    \midrule
+    1  & 13/120 & 11/120 & $+1.7$  & 5.85/5.67 & 5.57/5.30 & 7.07/8.18 & 0.75/0.87 & 0.86 \\
+    2  & 17/120 & 12/120 & $+4.2$  & 5.83/5.78 & 5.66/5.20 & 7.40/8.16 & 0.78/0.86 & 0.85 \\
+    3  & 17/120 & 13/120 & $+3.3$  & 5.90/5.79 & 5.46/5.32 & 7.43/8.11 & 0.83/0.84 & 0.86 \\
+    4  & 18/120 &  7/93  & $+7.5$  & 5.58/4.90 & 5.73/5.22 & 7.18/8.09 & 0.79/0.86 & 0.84 \\
+    5  & 20/120 &  6/95  & $+10.4$ & 5.51/4.82 & 5.59/5.29 & 7.30/8.12 & 0.80/0.86 & 0.86 \\
+    6  & 18/119 &  7/98  & $+8.0$  & 5.53/4.89 & 5.76/5.24 & 7.39/8.08 & 0.77/0.86 & 0.84 \\
+    7  & 16/120 &  6/95  & $+7.0$  & 5.67/4.87 & 5.50/5.36 & 7.54/8.10 & 0.83/0.85 & 0.83 \\
+    8  & 19/120 &  6/97  & $+9.6$  & 5.67/5.02 & 5.84/5.09 & 7.52/8.13 & 0.82/0.86 & 0.84 \\
+    9  & 15/120 & 10/120 & $+4.2$  & 5.61/5.27 & 5.62/5.31 & 7.64/8.07 & 0.80/0.86 & 0.86 \\
+    10 & 18/119 &  6/103 & $+9.3$  & 5.80/4.70 & 5.70/5.27 & 7.59/8.09 & 0.83/0.86 & 0.84 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2pt}
+  {\footnotesize $^{b}$ Denominators $< 120$ occur when single-text calls return zero reasoning tokens across all 8 retries and are excluded; all 30 drafts retain paired evaluations in every run.}
+\end{table}
+
+\section{Prompt and SFT baselines}
+
+\begin{table}[H]
+  \caption{Baselines on the 30 test drafts (one rewrite per draft; the 4B students: 4 per draft). Sol = single-text score; human, gw (grammar/word, higher = fewer mistakes) and meaning from the side-by-side check; len = length / draft.}
+  \label{tab:baselines}
+  \centering
+  \small
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    rewriter & usable & Sol & human & gw & meaning & len \\
+    \midrule
+    unrevised draft              & 0/30   & 3.38 & 2.51 & 9.63 & 1.00 & 1.00 \\
+    Humanizer-zh (DeepSeek)      & 1/29   & 3.69 & 2.51 & 9.79 & --   & --   \\
+    Qwen3-4B, untrained          & 3/114  & 3.66 & 2.88 & --   & --   & --   \\
+    \midrule
+    DeepSeek + taste document    & 1/29   & 3.59 & 2.58 & 9.74 & 1.00 & 0.99 \\
+    Opus + taste document        & 1/30   & 3.88 & 2.66 & 9.78 & 1.00 & 1.01 \\
+    Gemini + taste document      & 1/30   & 3.95 & 2.71 & 9.72 & 1.00 & 1.05 \\
+    GPT + taste document         & 1/30   & 3.92 & 3.37 & 9.72 & 0.99 & 1.05 \\
+    Opus, ``humanize it''        & 8/30   & 5.95 & 5.70 & 9.75 & 0.96 & 0.86 \\
+    Gemini, ``humanize it''      & 2/30   & 4.03 & 3.30 & 9.40 & 1.00 & 1.11 \\
+    GPT, ``humanize it''$^{c}$   & 1/30   & 4.13 & 3.64 & 9.81 & 0.85 & 1.05 \\
+    \midrule
+    SFT student s4r7m6           & \multicolumn{6}{l}{usable 8--12/120 in baseline runs (6--13 across the line K runs; Table~\ref{tab:lineK})} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2pt}
+  {\footnotesize $^{c}$ GPT is the judge's own model family.}
+\end{table}
+
+\section{Out-of-genre check}
+
+\begin{table}[H]
+  \caption{Exploratory out-of-genre checks on modern fiction and news (5 drafts each, 4 rewrites per model; $n=3$ scored for fiction originals; news human articles and drafts received no completed two-pass score).}
+  \label{tab:genre}
+  \centering
+  \small
+  \begin{tabular}{llrrrrrr}
+    \toprule
+    genre & version & usable & Sol & human & gw & meaning & len \\
+    \midrule
+    fiction & human original         & --   & 9.83 & --   & --   & --   & --   \\
+            & draft                  & --   & 4.00 & --   & --   & --   & --   \\
+            & GRPO K-r10             & 3/20 & 4.80 & 4.83 & 8.64 & 0.64 & 0.88 \\
+            & SFT s4r7m6             & 1/20 & 4.55 & 6.08 & 8.87 & 0.85 & 0.90 \\
+    \midrule
+    news    & human original / draft & \multicolumn{6}{l}{unscored (0/5 completed two-pass scores each)} \\
+            & GRPO K-r10             & 0/16 & 3.94 & 5.36 & 8.48 & 0.99 & 0.75 \\
+            & SFT s4r7m6             & 0/8  & 3.75 & 4.53 & 8.61 & 1.00 & 0.82 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{External reader checks}
+
+\begin{table}[H]
+  \caption{GRPO K-r10 vs SFT s4r7m6 under the training judge and two small checks with readers never used in training.}
+  \label{tab:transfer}
+  \centering
+  \small
+  \begin{tabular}{llcc}
+    \toprule
+    reader & measure & GRPO K-r10 & SFT s4r7m6 \\
+    \midrule
+    Sol (training judge)          & usable                         & 15.1\,\% & 5.8\,\% \\
+    Sonnet, blind$^{d}$           & human-like (1--10)             & 4.60     & 5.13 \\
+                                  & clear mistakes per text        & 3.60     & 2.77 \\
+                                  & K ranked above SFT             & \multicolumn{2}{c}{11/30 drafts} \\
+    peer reader, blind            & read as human                  & 6/10     & 6/10 \\
+                                  & agreement with Sol $\geq 7$    & \multicolumn{2}{c}{10/19} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2pt}
+  {\footnotesize $^{d}$ Same model family as Opus; it favoured Opus's rewrites, so it is not a fully independent judge.}
+\end{table}
+
+\section{Replaced references and training variants}
+
+\begin{table}[H]
+  \caption{References and rewards replaced before the final design, and why.}
+  \label{tab:failures-pre}
+  \centering
+  \small
+  \begin{tabular}{p{0.27\linewidth}p{0.66\linewidth}}
+    \toprule
+    attempt & measured outcome \\
+    \midrule
+    Human labels as reference & LLM judges on 72 labels: AUC 0.60--0.64; the rule ``news = human'' (acc 0.71) beat every LLM judge. All labels later discarded as inconsistent. \\
+    Human-vs-AI classifier as reward & Raw-text classifier latched onto title/paragraph layout (5/5 human controls scored as AI); normalised version saturated at 1.000 validation accuracy on corpus provenance without checking meaning. \\
+    Activation probe as target & Separates content-matched human and DeepSeek texts at 99.5--100\,\%. Best-of-4 fine-tuning on its score reinforced copying; a writer fine-tuned with draft-to-original pairs kept only 32--42\,\% of main points, and with a repetition penalty of 1.2 scored above real human texts while keeping 8--16\,\%; 5 typos per 1,000 characters close 12--13\,\% of the human--AI gap, a sentence shuffle 30--45\,\%. \\
+    Prompting DeepSeek off its style & No prompt moved a rewrite more than ${\sim}2$ points of a 23--30-point gap; a DeepSeek paraphrase of a human text stays human-like. \\
+    Taste document in the prompt & Every rewriter (DeepSeek, Opus, Gemini, GPT) barely edits: 1/29--1/30 usable each (Table~\ref{tab:baselines}). \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \caption{RL and training variants, each against a reference scored in the same run. Human, gw and meaning are differences in the side-by-side scores (meaning in points of the pass share).}
+  \label{tab:failures-rl}
+  \centering
+  \small
+  \begin{tabular}{p{0.27\linewidth}p{0.66\linewidth}}
+    \toprule
+    variant & measured outcome \\
+    \midrule
+    D: Sol + guards & Sol 5.26 vs SFT 5.67; the reward paid for copying the draft (within-draft corr.\ of advantage and copy share $+0.23$). \\
+    F: copy-neutral reward & Copy share still rose 0.371 $\rightarrow$ 0.420 in two rounds without being paid. \\
+    G: $2\times$ human, copy penalty & Round 2: human $+0.64$, meaning $-7.3$, gw $-0.28$. \\
+    H: teacher-guided GRPO & Usable 13 vs 9; human $+0.58$, meaning $-10.3$, gw $-0.60$. Copying fell 37.0 $\rightarrow$ 27.4\,\%, wording shared with the teacher fell too (7.0 $\rightarrow$ 5.0\,\%). \\
+    C2: stronger SFT & Usable 11 vs 12; meaning $-8.9$, gw $-0.84$. \\
+    Ranking variants (from K-r8) & Usable 17/120 and 19/119 vs control 10/105; gw 7.44 and 7.30 vs 7.63. \\
+    Word-level penalty & Usable 15/120 vs control 17/120; gw 7.80 vs 7.92. \\
+    L: self-adjusting weights & Meaning reached SFT level; gw gap to SFT stayed $\approx 0.5$; round 4 usable 13/115. \\
+    Self-proofreading & Rewrote every text: meaning 0.83 $\rightarrow$ 0.73. \\
+    Repair training (62 pairs) & Usable 13/118 and 14/120 vs control 8/100; gw 7.52 and 7.54 vs 7.63 (14 training steps). \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}
